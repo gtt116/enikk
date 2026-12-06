@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from enikk import automation
 from enikk.automation_runtime import AutomationError, discover, live_instance, publish
-from enikk.cli import _http_request, _request_timeout, _write_image, parse_args
+from enikk.cli import _http_request, _request_timeout, parse_args
 from enikk.game import input as input_module
 from enikk.game.window import Region
 from enikk.version import __version__
@@ -51,24 +51,26 @@ def service(monkeypatch):
 def payload(*argv):
     args = parse_args(list(argv))
     method, endpoint, body = _http_request(args, None)
+    command = getattr(args, "command", None)
     model = {
-        "capture": automation.CaptureRequest, "analyze": automation.ObservationRequest,
+        "list": automation.WindowFilters, "observe": automation.ObservationRequest,
         "click": automation.ClickRequest, "move": automation.PointRequest,
         "scroll": automation.ScrollRequest, "swipe": automation.SwipeRequest,
         "press-key": automation.KeyRequest, "hotkey": automation.HotkeyRequest,
-        "type-text": automation.TextRequest, "list": automation.WindowFilters,
-    }[args.command]
+        "type-text": automation.TextRequest,
+    }[command or args.group]
     if method == "GET":
         body = {key: value[0] for key, value in parse_qs(urlsplit(endpoint).query).items()}
-    return {"group": args.group, "command": args.command, "args": model.model_validate(body),
+    return {"group": args.group, "command": command, "args": model.model_validate(body),
             "deadline": monotonic() + 5}
 
 
 def execute(service, request):
     if request["group"] == "windows":
         return service.list_windows(request["args"])
-    operation = service.observe if request["group"] == "observe" else service.action
-    return operation(request["command"], request["args"], request["deadline"])
+    if request["group"] == "observe":
+        return service.observe(request["args"], request["deadline"])
+    return service.action(request["command"], request["args"], request["deadline"])
 
 
 def headers(**overrides):
@@ -142,30 +144,22 @@ def test_window_filters_apply_together(service):
     assert execute(service, payload("windows", "list")) == {"windows": windows}
 
 
-def test_analyze_uses_same_frame_and_capture_skips_recognition(service, tmp_path):
+def test_observe_uses_same_frame_for_analysis_and_inline_image(service):
     controller = service.controller
-    path = tmp_path / "shot.jpeg"
-    result = execute(service, payload("observe", "analyze", "--hwnd", "42", "--image-out", str(path)))
+    result = execute(service, payload("observe", "--hwnd", "42"))
     controller.ui_parser.parse.assert_called_once()
     assert controller.ui_parser.parse.call_args.args[0] is controller.capture.capture.return_value
     assert result["parse_status"] == "ocr_only"
     assert (result["width"], result["height"]) == (40, 30)
     assert (result["image_width"], result["image_height"]) == (20, 15)
     assert result["ui_elements"][0]["text"] == "Done"
-    path.write_bytes(b"old")
-    _write_image(str(path), base64.b64decode(result["jpeg"]))
-    image = cv2.imread(str(path))
+    image = cv2.imdecode(np.frombuffer(base64.b64decode(result["jpeg"]), dtype=np.uint8), cv2.IMREAD_COLOR)
     assert image.shape == (15, 20, 3) and (image == 127).all()
-
-    controller.ui_parser.parse.reset_mock()
-    result = execute(service, payload("observe", "capture", "--hwnd", "42", "--image-out", str(path)))
-    assert result["parse_status"] == "skipped"
-    controller.ui_parser.parse.assert_not_called()
 
 
 def test_capture_rejects_geometry_change_and_invalid_handle(service):
     controller = service.controller
-    args = payload("observe", "analyze", "--hwnd", "42")
+    args = payload("observe", "--hwnd", "42")
     controller.window.get_client_region.side_effect = [Region(5, 6, 40, 30), Region(6, 6, 40, 30)]
     with pytest.raises(AutomationError) as exc:
         execute(service, args)
@@ -266,7 +260,7 @@ def test_type_text_sets_unicode_clipboard_and_pastes(monkeypatch):
 @pytest.mark.parametrize("failure", ["shutdown", "deadline"])
 def test_queued_capture_checks_request_before_activating(service, monkeypatch, failure):
     deadline = monotonic() + 5
-    request = payload("observe", "analyze", "--hwnd", "42") | {"deadline": deadline}
+    request = payload("observe", "--hwnd", "42") | {"deadline": deadline}
     target = Mock(wraps=service._target)
     monkeypatch.setattr(service, "_target", target)
 
@@ -325,8 +319,7 @@ def test_slow_swipe_timeout_covers_4k_display(monkeypatch):
 
 @pytest.mark.parametrize("argv", [
     ["windows", "list", "--title", "A & B 妮姬", "--exe", "Game.exe"],
-    ["observe", "capture", "--hwnd", "42", "--image-out", "shot.jpeg"],
-    ["observe", "analyze", "--hwnd", "42"],
+    ["observe", "--hwnd", "42"],
     ["action", "click", "--hwnd", "42", "--x", "1000", "--y", "0", "--backend", "interception"],
     ["action", "move", "--hwnd", "42", "--x", "0", "--y", "1000"],
     ["action", "scroll", "--hwnd", "42", "--x", "0", "--y", "0", "--clicks", "-3"],
@@ -351,10 +344,12 @@ def test_cli_maps_each_command_to_a_typed_public_endpoint(service, monkeypatch, 
     assert response.json() == {"ok": True, "result": {"injected": True}}
     if args.group == "windows":
         (params,) = executed.call_args.args
+    elif args.group == "observe":
+        params, _ = executed.call_args.args
     else:
         command, params, _ = executed.call_args.args
         assert command == args.command
-    command = args.command
+    command = getattr(args, "command", None)
     group = args.group
     if command == "hotkey":
         assert params.keys == ["ctrl", "v"]
@@ -375,7 +370,7 @@ def test_cli_maps_each_command_to_a_typed_public_endpoint(service, monkeypatch, 
     ("/action/scroll", {"hwnd": 42, "x": 0, "y": 0, "clicks": 0}),
     ("/action/hotkey", {"hwnd": 42, "keys": ["enter"]}),
     ("/action/type-text", {"hwnd": 42, "text": "secret\u0000value"}),
-    ("/observe/analyze", {"hwnd": 42, "argv": ["unsupported"]}),
+    ("/observe", {"hwnd": 42, "argv": ["unsupported"]}),
 ])
 def test_public_api_validation_returns_stable_errors_without_injecting(service, monkeypatch, endpoint, body):
     app = FastAPI()
@@ -391,18 +386,19 @@ def test_public_api_validation_returns_stable_errors_without_injecting(service, 
     executed.assert_not_called()
 
 
-def test_server_registers_router_and_capture_returns_same_frame(service):
+def test_server_registers_router_and_observe_returns_frame_and_analysis(service):
     from enikk.server import create_app
 
     app = create_app(Mock(), automation=service, automation_token=TOKEN)
     client = TestClient(app)
-    response = client.post("/api/observe/capture", json={"hwnd": 42}, headers=headers())
+    response = client.post("/api/observe", json={"hwnd": 42}, headers=headers())
     assert response.status_code == 200
     result = response.json()["result"]
     image = cv2.imdecode(np.frombuffer(base64.b64decode(result["jpeg"]), dtype=np.uint8), cv2.IMREAD_COLOR)
     assert (image == 127).all()
-    assert result["parse_status"] == "skipped"
-    service.controller.ui_parser.parse.assert_not_called()
+    assert result["parse_status"] == "ocr_only"
+    assert result["ui_elements"][0]["text"] == "Done"
+    service.controller.ui_parser.parse.assert_called_once()
 
 def test_resolve_integrations_matrix():
     import enikk.__main__ as enikk_main
@@ -472,9 +468,8 @@ def test_malformed_http_body_uses_json_error_envelope(service, content):
     assert response.json()["error"]["code"] == "INVALID_ARGUMENT"
     service.controller.input.click_normalized.assert_not_called()
 
-@pytest.mark.parametrize("operation", ["image", "runtime"])
-def test_atomic_write_failure_preserves_destination_and_removes_temp(tmp_path, monkeypatch, operation):
-    from enikk import cli
+def test_atomic_runtime_write_failure_preserves_destination_and_removes_temp(tmp_path, monkeypatch):
+    from enikk import automation_runtime
 
     path = tmp_path / "destination"
     path.write_bytes(b"original")
@@ -483,11 +478,8 @@ def test_atomic_write_failure_preserves_destination_and_removes_temp(tmp_path, m
     def fail_replace(*args):
         raise OSError("Destination unavailable")
 
-    monkeypatch.setattr(cli.os, "replace", fail_replace)
+    monkeypatch.setattr(automation_runtime.os, "replace", fail_replace)
     with pytest.raises(OSError, match="Destination unavailable"):
-        if operation == "image":
-            _write_image(str(path), b"replacement")
-        else:
-            publish(path, 12345, TOKEN, __version__)
+        publish(path, 12345, TOKEN, __version__)
     assert path.read_bytes() == b"original"
     assert set(tmp_path.iterdir()) == original_paths

@@ -45,14 +45,8 @@ class WindowFilters(_Request):
     exe: str = ""
 
 
-class CaptureRequest(_Request):
-    hwnd: Hwnd
-    include_image: bool = True
-
-
 class ObservationRequest(_Request):
     hwnd: Hwnd
-    include_image: bool = False
 
 
 class ClickRequest(_Request):
@@ -163,9 +157,7 @@ class Automation:
                 raise AutomationError("WINDOW_INVALID", "The target window no longer exists.") from None
         raise AutomationError(code, "The target window must have a foreground client area.")
 
-    def observe(self, command: str, request: CaptureRequest | ObservationRequest, deadline: float) -> dict:
-        if command not in ("capture", "analyze"):
-            raise InvalidArgument("Unknown observation command.")
+    def observe(self, request: ObservationRequest, deadline: float) -> dict:
         hwnd = request.hwnd
         with self.controller.input_lock:
             if self.stopping.is_set() or monotonic() >= deadline:
@@ -181,28 +173,26 @@ class Automation:
         result = {"hwnd": hwnd, "timestamp": timestamp, "width": region.width, "height": region.height,
                   "geometry": {"left": region.left, "top": region.top,
                                "width": region.width, "height": region.height}, "parse_status": "skipped"}
-        if command == "analyze":
-            try:
-                parser = self.controller.ui_parser
-                result["ui_elements"] = parser.parse(frame)
-                result["parse_status"] = "ocr_yolo" if parser.has_icon_detector else "ocr_only"
-            except Exception:
-                raise AutomationError("ANALYSIS_FAILED", "Could not analyze the captured frame.") from None
+        try:
+            parser = self.controller.ui_parser
+            result["ui_elements"] = parser.parse(frame)
+            result["parse_status"] = "ocr_yolo" if parser.has_icon_detector else "ocr_only"
+        except Exception:
+            raise AutomationError("ANALYSIS_FAILED", "Could not analyze the captured frame.") from None
 
-        if request.include_image:
-            try:
-                max_dim = self.controller.config.workspace.screenshot_max_dim
-                if max(region.width, region.height) > max_dim:
-                    scale = max_dim / max(region.width, region.height)
-                    frame = cv2.resize(frame, (max(1, int(region.width * scale)),
-                                               max(1, int(region.height * scale))))
-                ok, jpeg = cv2.imencode(".jpeg", frame)
-                if not ok:
-                    raise ValueError("JPEG encoder failed")
-            except Exception:
-                raise AutomationError("CAPTURE_FAILED", "Could not encode the captured frame.") from None
-            result.update(jpeg=base64.b64encode(jpeg.tobytes()).decode("ascii"),
-                          image_width=frame.shape[1], image_height=frame.shape[0])
+        try:
+            max_dim = self.controller.config.workspace.screenshot_max_dim
+            if max(region.width, region.height) > max_dim:
+                scale = max_dim / max(region.width, region.height)
+                frame = cv2.resize(frame, (max(1, int(region.width * scale)),
+                                           max(1, int(region.height * scale))))
+            ok, jpeg = cv2.imencode(".jpeg", frame)
+            if not ok:
+                raise ValueError("JPEG encoder failed")
+        except Exception:
+            raise AutomationError("CAPTURE_FAILED", "Could not encode the captured frame.") from None
+        result.update(jpeg=base64.b64encode(jpeg.tobytes()).decode("ascii"),
+                      image_width=frame.shape[1], image_height=frame.shape[0])
         return result
 
     def action(self, command: str, request: BaseModel, deadline: float) -> dict:
@@ -348,13 +338,9 @@ def create_automation_router(automation: Automation, token: str) -> APIRouter:
                      deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.list_windows(filters)}
 
-    @router.post("/observe/capture")
-    def capture(body: CaptureRequest, deadline: float = Depends(authenticate)) -> dict:
-        return {"ok": True, "result": automation.observe("capture", body, deadline)}
-
-    @router.post("/observe/analyze")
-    def analyze(body: ObservationRequest, deadline: float = Depends(authenticate)) -> dict:
-        return {"ok": True, "result": automation.observe("analyze", body, deadline)}
+    @router.post("/observe")
+    def observe(body: ObservationRequest, deadline: float = Depends(authenticate)) -> dict:
+        return {"ok": True, "result": automation.observe(body, deadline)}
 
     @router.post("/action/click")
     def click(body: ClickRequest, deadline: float = Depends(authenticate)) -> dict:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import subprocess
 from pathlib import Path
@@ -20,11 +21,15 @@ def mission(call, hwnd: int, image: Path, *, attempts: int = 8, pause: float = 0
 
     def observe():
         nonlocal screenshot
-        response = call("observe", "analyze", "--hwnd", str(hwnd), "--image-out", str(image))
+        response = call("observe", "--hwnd", str(hwnd))
         if not response["ok"]:
             return None
         result = response["result"]
-        screenshot = result["image_path"]
+        try:
+            image.write_bytes(base64.b64decode(result["jpeg"]))
+            screenshot = str(image)
+        except (KeyError, ValueError, OSError):
+            screenshot = None
         return result["ui_elements"]
 
     for _ in range(attempts):

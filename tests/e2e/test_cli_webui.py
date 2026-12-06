@@ -12,6 +12,7 @@ injected, so the suite is opt-in and needs an unlocked interactive desktop:
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -136,10 +137,11 @@ def find_window(home: Path) -> dict:
 
 
 def find_text(home: Path, hwnd: int, needle: str, image: Path) -> dict | None:
-    response = cli(home, "observe", "analyze", "--hwnd", hwnd, "--image-out", image)
+    response = cli(home, "observe", "--hwnd", hwnd)
     assert response["ok"], response
-    assert image.is_file() and image.stat().st_size > 0
-    for element in response["result"]["ui_elements"]:
+    result = response["result"]
+    image.write_bytes(base64.b64decode(result["jpeg"]))
+    for element in result["ui_elements"]:
         if needle.casefold() in (element.get("text") or "").casefold():
             return element
     return None
@@ -249,18 +251,18 @@ def test_cli_swipes_the_drag_pad(enikk_home, fixture_app):
         pytest.fail("the fixture never received a drag")
 
 
-def test_cli_capture_returns_frame_without_analysis(enikk_home, fixture_app, tmp_path):
+def test_cli_observe_returns_analysis_and_inline_image(enikk_home, fixture_app):
     hwnd = find_window(enikk_home)["hwnd"]
-    image = tmp_path / "capture.jpeg"
 
-    response = cli(enikk_home, "observe", "capture", "--hwnd", hwnd, "--image-out", image)
+    response = cli(enikk_home, "observe", "--hwnd", hwnd)
     result = response["result"]
 
-    assert result["parse_status"] == "skipped"
-    assert "ui_elements" not in result
+    assert result["parse_status"] in {"ocr_only", "ocr_yolo"}
+    assert isinstance(result["ui_elements"], list)
     assert result["width"] > 0 and result["height"] > 0
     assert result["image_width"] > 0 and result["image_height"] > 0
-    assert image.is_file() and image.stat().st_size > 0
+    jpeg = base64.b64decode(result["jpeg"])
+    assert len(jpeg) > 2 and jpeg[:2] == b"\xff\xd8"
 
 
 def test_windows_list_filters_by_title_and_exe(enikk_home, fixture_app):

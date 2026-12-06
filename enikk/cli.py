@@ -6,10 +6,8 @@ from contextlib import closing
 import http.client
 import json
 import math
-import os
 from pathlib import Path
 import sys
-import tempfile
 from typing import NoReturn
 
 from .version import __version__
@@ -58,13 +56,9 @@ def parser() -> Parser:
     listing = windows.add_parser("list", allow_abbrev=False)
     listing.add_argument("--title", default="")
     listing.add_argument("--exe", default="")
-    observe = groups.add_parser("observe").add_subparsers(dest="command", required=True)
+    observe = groups.add_parser("observe", allow_abbrev=False)
+    observe.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
     actions = groups.add_parser("action").add_subparsers(dest="command", required=True)
-
-    for name in ("capture", "analyze"):
-        command = observe.add_parser(name, allow_abbrev=False)
-        command.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
-        command.add_argument("--image-out", required=name == "capture")
 
     for name in ("click", "move", "scroll", "swipe", "press-key", "hotkey", "type-text"):
         command = actions.add_parser(name, allow_abbrev=False)
@@ -95,8 +89,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser().parse_args(argv)
     if getattr(args, "command", None) == "hotkey" and len(args.key) < 2:
         raise InvalidArgument("A hotkey requires at least two --key arguments.")
-    if getattr(args, "image_out", None) == "":
-        raise InvalidArgument("--image-out requires a file path.")
     return args
 
 
@@ -109,21 +101,8 @@ def error(code: str, message: str) -> dict:
     return {"ok": False, "error": {"code": code, "message": message}}
 
 
-def _write_image(destination: str, jpeg: bytes) -> str:
-    path = Path(destination).absolute()
-    handle = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".enikk-", delete=False)
-    temp = Path(handle.name)
-    try:
-        with handle:
-            handle.write(jpeg)
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-    return str(path)
-
-
 def _request_timeout(args: argparse.Namespace) -> float:
-    if args.command == "swipe":
+    if getattr(args, "command", None) == "swipe":
         import ctypes
 
         import win32api
@@ -136,7 +115,7 @@ def _request_timeout(args: argparse.Namespace) -> float:
         # Allow for the controller's randomized duration and per-segment easing.
         return 120 + 2 * desktop_diagonal / (200 * args.speed)
     duration = getattr(args, "duration_ms", None) or 250
-    clicks = args.clicks if args.command == "click" else 1
+    clicks = args.clicks if getattr(args, "command", None) == "click" else 1
     return 120 + min(clicks, 1000000) * (duration / 1000 + 0.25)
 
 
@@ -146,26 +125,23 @@ def _http_request(args: argparse.Namespace, text: str | None) -> tuple[str, str,
     if args.group == "windows":
         return "GET", "/api/windows?" + urlencode({"title": args.title, "exe": args.exe}), None
     params = vars(args).copy()
-    for field in ("group", "command", "home_dir", "start_minimized", "service_only", "stdin", "image_out"):
+    for field in ("group", "command", "home_dir", "start_minimized", "service_only", "stdin"):
         params.pop(field, None)
-    if args.group == "observe":
-        params["include_image"] = args.image_out is not None
-    if args.command == "type-text":
+    if getattr(args, "command", None) == "type-text":
         params["text"] = text
-    if args.command == "hotkey":
+    if getattr(args, "command", None) == "hotkey":
         params["keys"] = params.pop("key")
-    return "POST", f"/api/{args.group}/{args.command}", params
+    endpoint = "/api/observe" if args.group == "observe" else f"/api/{args.group}/{args.command}"
+    return "POST", endpoint, params
 
 
 def run(args: argparse.Namespace) -> int:
-    import base64
-
     from .automation_runtime import AutomationError, discover, require_interactive_desktop, session_id
     from .config import enikk_home
 
     try:
         text = None
-        if args.command == "type-text":
+        if getattr(args, "command", None) == "type-text":
             try:
                 text = sys.stdin.buffer.read().decode("utf-8")
             except (OSError, UnicodeError):
@@ -210,12 +186,6 @@ def run(args: argparse.Namespace) -> int:
                         "ACTION_UNCERTAIN", "Enikk's input response was lost. Observe before recovering.",
                     ) from None
                 raise AutomationError("ENIKK_UNAVAILABLE", "Could not read Enikk's response.") from None
-        if response["ok"] and getattr(args, "image_out", None) is not None:
-            result = response["result"]
-            try:
-                result["image_path"] = _write_image(args.image_out, base64.b64decode(result.pop("jpeg")))
-            except (OSError, ValueError, KeyError):
-                raise AutomationError("IMAGE_WRITE_FAILED", "Could not write the requested JPEG.") from None
         return emit(response)
     except AutomationError as exc:
         return emit(exc.response())

@@ -36,8 +36,7 @@ Commands extend the existing `enikk` entry point. Without a subcommand it retain
 | Command | Required arguments | Optional arguments | Result |
 | --- | --- | --- | --- |
 | `windows list` | | `--title`, `--exe` | Visible windows with `hwnd`, title, executable, PID, and rectangle. |
-| `observe capture` | `--hwnd --image-out` | | Saves a JPEG without recognition. |
-| `observe analyze` | `--hwnd` | `--image-out` | Returns OCR and available YOLO detections. |
+| `observe` | `--hwnd` | | Returns OCR and available YOLO detections plus the same frame as an inline base64 JPEG. |
 | `action click` | `--hwnd --x --y` | `--backend --clicks --duration-ms` | Clicks the left button. |
 | `action move` | `--hwnd --x --y` | | Moves the pointer. |
 | `action scroll` | `--hwnd --x --y --clicks` | `--direction` | Scrolls at the position. |
@@ -56,13 +55,13 @@ The existing input lock serializes individual input operations across CLI and de
 
 ## Observations and recovery
 
-Capture and analysis return the window handle, timestamp, original client-area dimensions, and geometry. Analysis returns `ui_elements` with normalized boxes, centers, available text or labels, and available confidence. Its `parse_status` is `ocr_yolo` or `ocr_only`; capture uses `skipped`. Detections do not establish that a control is clickable or the screen is ready.
+An observation returns the window handle, timestamp, original client-area dimensions, and geometry, plus `ui_elements` with normalized boxes, centers, available text or labels, and available confidence. Its `parse_status` is `ocr_yolo` or `ocr_only`. Detections do not establish that a control is clickable or the screen is ready.
 
-With `--image-out`, the CLI writes a JPEG of the same captured frame to a temporary file and atomically replaces the destination. The response includes the absolute path and JPEG dimensions. A write failure returns `IMAGE_WRITE_FAILED`. Analysis without an image still returns detections. Recognition uses `workspace.weights_dir` and `workspace.screenshot_max_dim`.
+Every observation also returns the same captured frame inline as a base64 `jpeg` with `image_width` and `image_height`, so one command always carries both the parsed state and the image content. The CLI no longer writes image files; callers that need a file decode the inline JPEG themselves. Recognition uses `workspace.weights_dir` and the inline image is capped by `workspace.screenshot_max_dim`.
 
 A successful input response confirms injection, not that the application accepted it. On a timeout, lost response, or partial input failure, the outcome is unknown. The CLI and script must not automatically repeat the input. The script stops, observes the current state, and decides how to recover. A new screenshot may not prove whether a non-idempotent action happened.
 
-Stable error codes are `INVALID_ARGUMENT`, `ENIKK_UNAVAILABLE`, `VERSION_MISMATCH`, `AUTH_FAILED`, `SESSION_UNAVAILABLE`, `WINDOW_INVALID`, `CAPTURE_FAILED`, `ANALYSIS_FAILED`, `IMAGE_WRITE_FAILED`, `ACTION_FAILED`, and `ACTION_UNCERTAIN`.
+Stable error codes are `INVALID_ARGUMENT`, `ENIKK_UNAVAILABLE`, `VERSION_MISMATCH`, `AUTH_FAILED`, `SESSION_UNAVAILABLE`, `WINDOW_INVALID`, `CAPTURE_FAILED`, `ANALYSIS_FAILED`, `ACTION_FAILED`, and `ACTION_UNCERTAIN`.
 
 ## Skill workflow and verification
 
@@ -80,7 +79,7 @@ Local interactive validation uses a dedicated Windows test window. `tests/e2e/` 
 
 ## HTTP API
 
-The existing FastAPI server registers a desktop `APIRouter` with the `/api` prefix. `GET /api/windows` accepts `title` and `exe` query parameters. Other commands use `POST /api/observe/capture`, `POST /api/observe/analyze`, and `POST /api/action/<command>`, where the action names match the CLI commands. Request bodies contain JSON fields matching the command arguments, such as `hwnd`, `x`, `y`, and `duration_ms`. Hotkeys take a `keys` array and text input takes `text`. Observation requests use `include_image` to request a base64 JPEG, enabled by default for capture. CLI image destinations stay local to the client.
+The existing FastAPI server registers a desktop `APIRouter` with the `/api` prefix. `GET /api/windows` accepts `title` and `exe` query parameters. Other commands use `POST /api/observe` and `POST /api/action/<command>`, where the action names match the CLI commands. Request bodies contain JSON fields matching the command arguments, such as `hwnd`, `x`, `y`, and `duration_ms`. Hotkeys take a `keys` array and text input takes `text`. Observation responses always include the analysis and an inline base64 JPEG of the same frame.
 
 Every desktop endpoint requires `Authorization: Bearer <token>`, `X-Enikk-Version`, `X-Enikk-Pid`, and `X-Enikk-Session` headers. Version and PID identify the running Enikk process. Session is the caller's Windows session ID. Optional `X-Enikk-Timeout` gives a positive, finite request budget in seconds, defaulting to 120. The service computes the deadline on receipt and checks it again after acquiring the input lock. The CLI sets a budget that includes the expected input duration.
 
