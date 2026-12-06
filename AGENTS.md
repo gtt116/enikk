@@ -89,7 +89,8 @@ Dark mode: `document.documentElement.classList` toggle persisted in `localStorag
 
 ## Language
 
-- All source code is English: identifiers, comments, docstrings, log messages, and error text. User-facing UI copy belongs in `enikk/static/js/i18n.js`, which keeps the Chinese translations.
+- Source code is English: identifiers, comments, docstrings, log messages, and technical error text such as error codes and API or tool failures.
+- User-facing copy may be localized. Web UI strings live in `enikk/static/js/i18n.js`; user-visible messages such as IM replies and native dialogs may stay in the user's language.
 - Pull request titles, descriptions, review comments, and review replies are English. Chat with the user can stay in their language.
 - Commit messages follow the English conventional-commit prefixes below.
 
