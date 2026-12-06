@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from collections.abc import Callable
 
 import win32gui
 import win32con
@@ -19,6 +20,10 @@ _INSTALL_HINT = (
     "in an administrator PowerShell:\n"
     r"& '.\tools\Interception\Interception\command line installer\install-interception.exe' /install"
 )
+
+
+class InterceptionUnavailable(OSError):
+    """The optional input backend failed before sending an event."""
 
 
 class _MouseStroke(ctypes.Structure):
@@ -70,11 +75,12 @@ def _mouse_device(dll, context) -> int:
         if first_mouse is None:
             first_mouse = device
     if first_mouse is None:
-        raise OSError(f"Interception could not find a mouse device. {_INSTALL_HINT}")
+        raise InterceptionUnavailable(f"Interception could not find a mouse device. {_INSTALL_HINT}")
     return first_mouse
 
 
-def click(x: int, y: int, *, hwnd: int, clicks: int, duration_ms: int) -> None:
+def click(x: int, y: int, *, hwnd: int, clicks: int, duration_ms: int,
+          guard: Callable[[], None] | None = None) -> None:
     """Move to a screen pixel and send a timed left-button press."""
     user32 = ctypes.windll.user32
     left, top, width, height = (
@@ -87,17 +93,17 @@ def click(x: int, y: int, *, hwnd: int, clicks: int, duration_ms: int) -> None:
         )
     )
     if not (left <= x < left + width and top <= y < top + height):
-        raise OSError("Target point is outside the virtual desktop.")
+        raise InterceptionUnavailable("Target point is outside the virtual desktop.")
     abs_x = round((x - left) * 65535 / max(1, width - 1))
     abs_y = round((y - top) * 65535 / max(1, height - 1))
 
     try:
         dll = _load_dll()
     except (OSError, AttributeError) as exc:
-        raise OSError(f"Interception DLL unavailable: {exc}\n{_INSTALL_HINT}") from exc
+        raise InterceptionUnavailable(f"Interception DLL unavailable: {exc}\n{_INSTALL_HINT}") from exc
     context = dll.interception_create_context()
     if not context:
-        raise OSError(f"Could not open an Interception context. {_INSTALL_HINT}")
+        raise InterceptionUnavailable(f"Could not open an Interception context. {_INSTALL_HINT}")
     try:
         device = _mouse_device(dll, context)
 
@@ -106,17 +112,27 @@ def click(x: int, y: int, *, hwnd: int, clicks: int, duration_ms: int) -> None:
                 raise OSError("Interception could not send a mouse event.")
 
         move_flags = _MOVE_ABSOLUTE | _VIRTUAL_DESKTOP
+        if guard is not None:
+            guard()
         send(_MouseStroke(flags=move_flags, x=abs_x, y=abs_y))
         time.sleep(0.06)
         for index in range(clicks):
             if index:
                 time.sleep(0.10)
+            if guard is not None:
+                guard()
             if win32gui.GetForegroundWindow() != hwnd:
                 raise OSError("Target window lost focus before mouse press.")
             # Position and press in the same stroke, even after a click delay.
             send(_MouseStroke(state=_LEFT_DOWN, flags=move_flags, x=abs_x, y=abs_y))
             try:
-                time.sleep(duration_ms / 1000)
+                end = time.monotonic() + duration_ms / 1000
+                if guard is None:
+                    time.sleep(duration_ms / 1000)
+                else:
+                    while (remaining := end - time.monotonic()) > 0:
+                        time.sleep(min(0.1, remaining))
+                        guard()
             finally:
                 send(_MouseStroke(state=_LEFT_UP))
     finally:

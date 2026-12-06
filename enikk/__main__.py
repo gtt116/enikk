@@ -1,35 +1,18 @@
 """Enikk daemon entry point."""
-import argparse
 import asyncio
 import copy
 import ctypes
+from dataclasses import dataclass
 import json
 import logging
 import logging.handlers
 import os
+import signal
 import sys
 import threading
 from pathlib import Path
 
-# Parse --home-dir FIRST, before any other enikk imports
-from .version import __version__, __description__  # noqa: E402
-
-_parser = argparse.ArgumentParser(prog="enikk", description=__description__)
-_parser.add_argument("--home-dir", type=str, help="Override Enikk home directory")
-_parser.add_argument("--start-minimized", action="store_true", help="Start minimized to system tray")
-_args, _ = _parser.parse_known_args()
-
-if _args.home_dir:
-    os.environ["ENIKK_HOME"] = _args.home_dir
-
-# Now safe to import enikk modules (they'll use the overridden home dir)
-from .config import enikk_home  # noqa: E402
-
-# Must be set BEFORE importing enikk modules (which import hermes at module level)
-_enikk_home_path = enikk_home()
-_enikk_home_path.mkdir(parents=True, exist_ok=True)
-os.environ["HERMES_HOME"] = str(_enikk_home_path)
-os.environ["HERMES_BUNDLED_SKILLS"] = str(Path(__file__).parent / "skills")
+from .version import __version__, __description__
 
 
 logger = logging.getLogger(__name__)
@@ -91,10 +74,34 @@ async def _run_im_bridge(im_bridge) -> None:
 # ── Single instance guard ──────────────────────────────────────────────
 
 _MUTEX_NAME = "Global\\Enikk_Single_Instance"
+
+
+@dataclass(frozen=True)
+class Integrations:
+    """Optional subsystems this process starts."""
+
+    ui: bool
+    im: bool
+    cron: bool
+    telemetry: bool
+    updates: bool
+
+
+def resolve_integrations(cfg, *, service_only: bool) -> Integrations:
+    """Decide which optional subsystems run; service-only keeps the automation API alone."""
+    if service_only:
+        return Integrations(ui=False, im=False, cron=False, telemetry=False, updates=False)
+    return Integrations(
+        ui=True,
+        im=bool(cfg.im and cfg.im.active_platform),
+        cron=bool(cfg.cron.enabled),
+        telemetry=bool(cfg.telemetry_enabled),
+        updates=True,
+    )
 _mutex_handle = None
 
 
-def _ensure_single_instance() -> None:
+def _ensure_single_instance(*, service_only: bool = False) -> None:
     """Prevent multiple Enikk instances.
 
     Creates a named mutex. If it already exists, activates the existing
@@ -107,6 +114,12 @@ def _ensure_single_instance() -> None:
     _mutex_handle = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
 
     if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        if service_only:
+            print(json.dumps({"ok": False, "error": {
+                "code": "ENIKK_UNAVAILABLE",
+                "message": "Another Enikk instance is already running.",
+            }}), flush=True)
+            sys.exit(2)
         # Activate the existing window
         hwnd = user32.FindWindowW(None, "Enikk Dashboard")
         if hwnd:
@@ -160,14 +173,51 @@ def _loading_html() -> str:
     return p.read_text(encoding="utf-8").replace("__VERSION__", __version__)
 
 
-def main():
-    """Start the Enikk daemon process."""
-    # Lazy imports: keep --help fast by deferring heavy deps until daemon starts.
+def main() -> int:
+    from .cli import HelpRequested, InvalidArgument, emit, error, parse_args, run
+
+    argv = sys.argv[1:]
+    try:
+        args = parse_args(argv)
+        if args.group is None and Path(sys.executable).stem.casefold() == "enikk-cli":
+            args = parse_args(["--help"])
+    except HelpRequested as exc:
+        return emit({"ok": True, "result": {"help": str(exc)}})
+    except InvalidArgument as exc:
+        return emit(error("INVALID_ARGUMENT", str(exc)))
+    if args.group is not None:
+        return run(args)
+    _desktop_main(args.home_dir, args.start_minimized, service_only=args.service_only)
+    return 0
+
+
+def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: bool = False) -> None:
+    """Start the Enikk desktop process."""
+    if home_dir:
+        os.environ["ENIKK_HOME"] = home_dir
+    from .config import enikk_home
+
+    _enikk_home_path = enikk_home()
+    _enikk_home_path.mkdir(parents=True, exist_ok=True)
+    os.environ["HERMES_HOME"] = str(_enikk_home_path)
+    os.environ["HERMES_BUNDLED_SKILLS"] = str(Path(__file__).parent / "skills")
 
     import time as _time
     _start_time = _time.time()
 
-    _ensure_single_instance()
+    runtime_path = _enikk_home_path / "automation-runtime.json"
+    if service_only:
+        from .automation_runtime import live_instance
+
+        existing = live_instance(runtime_path)
+        if existing is not None:
+            print(json.dumps({"ok": False, "error": {
+                "code": "ENIKK_UNAVAILABLE",
+                "message": f"An Enikk automation service is already running (pid {existing['pid']}).",
+            }}), flush=True)
+            sys.exit(2)
+
+    _ensure_single_instance(service_only=service_only)
 
     # ── DPI awareness (must be set before any window creation) ──────────
     try:
@@ -197,10 +247,24 @@ def main():
     im_thread = None
     cron_runner = None
     eternity = None
+    automation = None
     timeout = 2
+    runtime_lock = threading.Lock()
+    shutting_down = False
 
-    def _shutdown() -> None:
-        """Gracefully stop all background services.  Always calls os._exit(0)."""
+    def _shutdown(exit_code: int = 0) -> None:
+        """Gracefully stop all background services, then exit with exit_code."""
+        nonlocal shutting_down
+        with runtime_lock:
+            if shutting_down:
+                return
+            shutting_down = True
+            try:
+                runtime_path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove the automation runtime file")
+        if automation is not None:
+            automation.stop()
         logger.info("Shutting down...")
         telemetry.track_exit(__version__, round((_time.time() - _start_time) / 3600, 2))
         if tray:
@@ -223,7 +287,7 @@ def main():
             logger.info("Cron runner stopped")
         if eternity:
             eternity.shutdown(timeout=timeout)
-        os._exit(0)
+        os._exit(exit_code)
 
     # ── Main-thread imports (lightweight; heavy deps deferred to the worker) ──
     from .config import Config
@@ -263,8 +327,10 @@ def main():
 
     _phase("config")
 
+    integrations = resolve_integrations(cfg, service_only=service_only)
+
     # Set telemetry enabled from config
-    telemetry.enabled = cfg.telemetry_enabled
+    telemetry.enabled = integrations.telemetry
 
     # Ensure workspace directories exist
     Path(cfg.workspace.screenshot_dir).mkdir(parents=True, exist_ok=True)
@@ -286,7 +352,8 @@ def main():
         return _update_state[0]
 
     update_thread = threading.Thread(target=_check_update, daemon=True, name="update-check")
-    update_thread.start()
+    if integrations.updates:
+        update_thread.start()
 
     # ── Worker: heavy backend init on a background thread ────────────────
     # The webview window is already up (showing LOADING_HTML) by the time this
@@ -305,8 +372,12 @@ def main():
             pass
 
     def _startup_worker() -> None:
-        nonlocal eternity, im_bridge, im_loop, im_thread, cron_runner
+        nonlocal eternity, im_bridge, im_loop, im_thread, cron_runner, automation
         try:
+            import secrets
+
+            from .automation import Automation
+            from .automation_runtime import publish
             from .eternity import Eternity
             from .mem_track import mem_tag
             from .server import create_app, start_server
@@ -328,7 +399,9 @@ def main():
             mem_tag("after eternity.setup")
             _phase("eternity")
 
-            active = cfg.im and cfg.im.active_platform
+            active = None
+            if integrations.im:
+                active = cfg.im.active_platform
             if active:
                 from .im_bridge import IMBridge
                 im_loop = asyncio.new_event_loop()
@@ -346,7 +419,7 @@ def main():
                 telemetry.track_im_connected(__version__, platform_name)
 
             # Start cron runner if enabled
-            if cfg.cron.enabled:
+            if integrations.cron:
                 from .cron import CronRunner
                 cron_runner = CronRunner(cfg, eternity, im_bridge, im_loop=im_loop)
                 cron_runner.start()
@@ -354,12 +427,24 @@ def main():
 
             logger.info("Starting API server on %s (random port)", server_host)
             _set_status("Starting server…")
-            app = create_app(eternity, im_bridge=im_bridge, get_update_info=get_update_info, cron_runner=cron_runner)
+            token = secrets.token_hex(32)
+            controller = eternity.controller
+            if controller is None:
+                raise RuntimeError("The shared controller is unavailable.")
+            automation = Automation(controller)
+            app = create_app(
+                eternity, im_bridge=im_bridge, get_update_info=get_update_info, cron_runner=cron_runner,
+                automation=automation, automation_token=token,
+            )
             _, actual_port = start_server(
                 app,
                 host=server_host,
                 timeout_graceful_shutdown=timeout,
             )
+            with runtime_lock:
+                if shutting_down:
+                    return
+                publish(runtime_path, actual_port, token, __version__)
             logger.info("API server started on http://%s:%s/", server_host, actual_port)
             mem_tag("after server start")
             _phase("server")
@@ -392,11 +477,19 @@ def main():
                                   model_provider=cfg.model.provider or None,
                                   model_name=cfg.model.default or None)
 
-            _set_status("Ready")
-            _window_ref[0].load_url(f"http://{server_host}:{actual_port}?lang={cfg.language}")
+            if not integrations.ui:
+                logger.info("Service-only mode ready: http://%s:%s/ (UI, agent, IM, cron disabled)",
+                            server_host, actual_port)
+            else:
+                _set_status("Ready")
+                _window_ref[0].load_url(f"http://{server_host}:{actual_port}?lang={cfg.language}")
             logger.info("Startup total: %.2fs", _time.time() - _start_time)
         except Exception as e:
             logger.exception("Startup worker failed")
+            if not integrations.ui:
+                print(json.dumps({"ok": False, "error": {"code": "STARTUP_FAILED", "message": str(e)}}),
+                      flush=True)
+                _shutdown(1)
             _show_error(f"启动失败: {e}")
             _shutdown()
 
@@ -445,6 +538,23 @@ def main():
             logger.exception("Failed to start system tray icon")
         threading.Thread(target=_startup_worker, daemon=True, name="startup-worker").start()
 
+    if not integrations.ui:
+        logger.info("Service-only mode; press Ctrl+C to stop")
+        stop = threading.Event()
+
+        def _request_stop(*_args: object) -> None:
+            stop.set()
+
+        signal.signal(signal.SIGINT, _request_stop)
+        if hasattr(signal, "SIGBREAK"):
+            signal.signal(signal.SIGBREAK, _request_stop)  # type: ignore[attr-defined]
+        threading.Thread(target=_startup_worker, daemon=True, name="startup-worker").start()
+        try:
+            stop.wait()
+        finally:
+            _shutdown()
+        return
+
     # Open webview on the main thread — shows the loading page immediately while
     # the worker thread initialises the backend, then navigates to the app.
     try:
@@ -453,7 +563,7 @@ def main():
             html=_loading_html(),
             icon_path=_icon,
             debug=True,
-            minimized=_args.start_minimized,
+            minimized=start_minimized,
             on_closing=_on_closing,
             on_ready=_on_ready,
         )
@@ -467,4 +577,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

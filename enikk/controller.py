@@ -131,6 +131,14 @@ class AppController:
         self.powershell = PowerShellService()
         self._read_files: dict[str, float] = {}  # path -> mtime when last read
 
+    @property
+    def input_lock(self):
+        return self._input_lock
+
+    @property
+    def window_picker(self) -> WindowPicker:
+        return self._window_picker
+
     # ── Per-app helpers ────────────────────────────────────────────────
 
     def _get_process(self, app: str) -> process.AppProcessManager:
@@ -330,7 +338,8 @@ class AppController:
         if not self.window.is_valid(hwnd):
             return {"error": f"Invalid window handle: {hwnd}"}
 
-        frame = self.capture.capture(hwnd)
+        with self._input_lock:
+            frame = self.capture.capture(hwnd)
         if frame is None:
             logger.info("analyze: capture failed")
             return {"error": "Capture failed"}

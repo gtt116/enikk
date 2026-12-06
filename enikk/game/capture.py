@@ -18,7 +18,7 @@ class CaptureService:
     def __init__(self, window_service: window.WindowService | None = None):
         self.window = window_service or window.WindowService()
 
-    def capture(self, hwnd: int, *, activate: bool = True) -> np.ndarray | None:
+    def capture(self, hwnd: int, *, activate: bool = True, region: window.Region | None = None) -> np.ndarray | None:
         """Capture a window client area as a BGR image."""
         if not self.window.is_valid(hwnd):
             logger.error("Capture failed: invalid hwnd=%r", hwnd)
@@ -28,7 +28,7 @@ class CaptureService:
             if activate:
                 self.window.force_foreground(hwnd)
 
-            region = self.window.get_client_region(hwnd)
+            region = region or self.window.get_client_region(hwnd)
             if region is None:
                 logger.error("Capture failed: hwnd=%d has no client region", hwnd)
                 return None

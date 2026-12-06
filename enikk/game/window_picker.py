@@ -98,7 +98,7 @@ class WindowPicker:
     def __init__(self):
         self._own_pid = os.getpid()
 
-    def enum_visible_windows(self) -> list[dict]:
+    def enum_visible_windows(self, *, include_all: bool = False) -> list[dict]:
         """Return all user-visible, non-system windows."""
         windows: list[dict] = []
 
@@ -106,19 +106,19 @@ class WindowPicker:
             try:
                 if not win32gui.IsWindowVisible(hwnd):
                     return True
-                if win32gui.IsIconic(hwnd):
+                if not include_all and win32gui.IsIconic(hwnd):
                     return True
 
                 title = win32gui.GetWindowText(hwnd)
-                if not title:
+                if not include_all and not title:
                     return True
 
                 cls = _get_window_class(hwnd)
-                if cls in _SYSTEM_CLASSES:
+                if not include_all and cls in _SYSTEM_CLASSES:
                     return True
 
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                if pid == self._own_pid:
+                if not include_all and pid == self._own_pid:
                     return True
 
                 # Resolve real PID for UWP/hosted windows
@@ -127,15 +127,15 @@ class WindowPicker:
                 exe = _get_process_name(pid)
 
                 # Exclude system overlays and tools
-                if exe.lower() in _EXCLUDED_PROCESSES:
+                if not include_all and exe.lower() in _EXCLUDED_PROCESSES:
                     return True
                 title_lower = title.lower()
-                if any(p in title_lower for p in _EXCLUDED_TITLE_PATTERNS):
+                if not include_all and any(p in title_lower for p in _EXCLUDED_TITLE_PATTERNS):
                     return True
 
                 left, top, right, bottom = win32gui.GetWindowRect(hwnd)
 
-                if (right - left) < 100 or (bottom - top) < 100:
+                if not include_all and min(right - left, bottom - top) < 100:
                     return True
 
                 windows.append({
