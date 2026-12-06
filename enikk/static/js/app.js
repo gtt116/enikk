@@ -58,6 +58,7 @@ function chatApp() {
     providers: [],
     contextLengthMode: 'auto',
     appVersion: '',
+    serviceStatus: { enabled: false },
     updateInfo: null,  // {version, release_notes, html_url, download_url} or null
     sidebarView: 'chat',  // 'chat' | 'skills' | 'cron' | 'memory' | 'debug'
     skills: [],          // tree structure from /api/skills
@@ -113,6 +114,8 @@ function chatApp() {
       this.fetchSystemStatus();
       this.fetchPickStatus();
       fetch('/api/version').then(r => r.ok ? r.json() : null).then(d => { if (d) this.appVersion = 'v' + d.version; }).catch(() => {});
+      this.fetchServiceStatus();
+      this._serviceStatusTimer = setInterval(() => this.fetchServiceStatus(), 30000);
       this.fetchUpdateStatus();
       this._systemStatusTimer = setInterval(() => this.fetchSystemStatus(), 5000);
       this._sessionsTimer = setInterval(() => this.fetchSessions(), 1000);
@@ -339,6 +342,15 @@ function chatApp() {
       try {
         const resp = await fetch('/api/status');
         if (resp.ok) this.systemStatus = await resp.json();
+      } catch (e) {
+        // silent
+      }
+    },
+
+    async fetchServiceStatus() {
+      try {
+        const resp = await fetch('/api/automation/status');
+        if (resp.ok) this.serviceStatus = await resp.json();
       } catch (e) {
         // silent
       }

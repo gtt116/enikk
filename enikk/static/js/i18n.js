@@ -37,6 +37,9 @@ const translations = {
       language: '语言', rename: '重命名', delete: '删除', rename_failed: '重命名失败',
       confirm_delete: '确定要删除对话「{title}」吗？',
       update_available: '有新版本 v{0}，点击查看',
+      service_ready: 'API 就绪', service_off: 'API 未启用',
+      service_ready_tip: 'Service 模式已就绪：enikk-cli 可以连接本机 Enikk',
+      service_off_tip: 'Service 模式未启用：自动化接口不可用',
     },
     skills: {
       search: '搜索 Skills...', browser: 'Skills', empty: '暂无 Skills',
@@ -173,6 +176,9 @@ const translations = {
       language: 'Language', rename: 'Rename', delete: 'Delete', rename_failed: 'Rename failed',
       confirm_delete: 'Delete conversation "{title}"?',
       update_available: 'New version v{0} available, click to view',
+      service_ready: 'API ready', service_off: 'API off',
+      service_ready_tip: 'Service mode ready: enikk-cli can reach this Enikk instance',
+      service_off_tip: 'Service mode disabled: the automation API is unavailable',
     },
     skills: {
       search: 'Search skills...', browser: 'Skills', empty: 'No skills found',
