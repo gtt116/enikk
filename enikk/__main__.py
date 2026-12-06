@@ -110,16 +110,17 @@ def _ensure_single_instance(*, service_only: bool = False) -> None:
     kernel32 = ctypes.windll.kernel32
     user32 = ctypes.windll.user32
 
+    if service_only:
+        # Service-only owns its own home and guards duplicates with the runtime
+        # file, so it deliberately skips the desktop mutex. Only one process
+        # should drive a desktop at a time, but a test service with its own home
+        # is allowed to coexist with the desktop app.
+        return
+
     global _mutex_handle
     _mutex_handle = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
 
     if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
-        if service_only:
-            print(json.dumps({"ok": False, "error": {
-                "code": "ENIKK_UNAVAILABLE",
-                "message": "Another Enikk instance is already running.",
-            }}), flush=True)
-            sys.exit(2)
         # Activate the existing window
         hwnd = user32.FindWindowW(None, "Enikk Dashboard")
         if hwnd:

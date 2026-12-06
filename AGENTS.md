@@ -56,8 +56,7 @@ Every change that adds or alters behavior must ship with tests. A feature PR wit
   & .\.venv\Scripts\python.exe -m pytest tests\e2e -q
   ```
 
-  `--service-only` refuses to start when that home already has a live automation runtime file (`ENIKK_UNAVAILABLE`, code 2), and the test cleans the home up on teardown.
-  The desktop mutex only covers elevated launches, so make sure no other Enikk is driving the same desktop before an e2e run.
+  `--service-only` skips the desktop mutex and refuses to start only when its own home already has a live automation runtime file (`ENIKK_UNAVAILABLE`, code 2), so a test service with a fresh home can run beside the desktop app. The input lock is per process, so still make sure no other automation drives the same desktop while an e2e run is in progress.
 - `ruff`, `mypy`, and `pytest` must all pass locally and in CI on Python 3.11 and 3.12.
 
 ## Branches, PRs, CI
