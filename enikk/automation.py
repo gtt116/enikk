@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .automation_runtime import AutomationError, require_interactive_desktop
 from .cli import InvalidArgument
+from .game.input_errors import InputNotSent
 from .game.interception import InterceptionUnavailable
 from .game.window import Region
 from .version import __version__
@@ -267,16 +268,15 @@ class Automation:
                     raise InvalidArgument("Unknown action command.")
             except AutomationError:
                 raise
-            except InterceptionUnavailable as exc:
+            except (InputNotSent, InterceptionUnavailable) as exc:
                 raise AutomationError("ACTION_FAILED", str(exc)) from None
             except Exception:
                 raise AutomationError(
                     "ACTION_UNCERTAIN", "Input was interrupted and may have been partially injected.",
                 ) from None
             if not result.get("success"):
-                if name == "type-text":
-                    raise AutomationError("ACTION_FAILED", "Clipboard setup failed before paste.")
-                raise AutomationError("ACTION_UNCERTAIN", "Input may have been partially injected.")
+                # Guarded calls only fail before sending anything, so the outcome is known.
+                raise AutomationError("ACTION_FAILED", "Input was not sent.")
             return {"hwnd": hwnd, "action": name}
 
 

@@ -178,6 +178,34 @@ def test_capture_rejects_geometry_change_and_invalid_handle(service):
     assert exc.value.code == "WINDOW_INVALID"
 
 
+def test_action_reports_failed_when_nothing_was_sent(service):
+    from enikk.game.input_errors import InputNotSent
+
+    service.controller.input.click_normalized.side_effect = InputNotSent("No client area")
+    request = payload("action", "click", "--hwnd", "42", "--x", "1", "--y", "2")
+    with pytest.raises(AutomationError) as exc:
+        execute(service, request)
+    assert exc.value.code == "ACTION_FAILED"
+
+
+def test_action_reports_uncertain_after_partial_input(service):
+    service.controller.input.click_normalized.side_effect = OSError("cancelled mid hold")
+    request = payload("action", "click", "--hwnd", "42", "--x", "1", "--y", "2")
+    with pytest.raises(AutomationError) as exc:
+        execute(service, request)
+    assert exc.value.code == "ACTION_UNCERTAIN"
+
+
+def test_action_reports_failed_when_the_move_never_reaches_the_target(service):
+    from enikk.game.input_errors import InputNotSent
+
+    service.controller.input.mouse_move_screen.side_effect = InputNotSent("Could not move")
+    request = payload("action", "move", "--hwnd", "42", "--x", "1", "--y", "2")
+    with pytest.raises(AutomationError) as exc:
+        execute(service, request)
+    assert exc.value.code == "ACTION_FAILED"
+
+
 def test_shutdown_and_partial_input(service):
     args = payload("action", "click", "--hwnd", "42", "--x", "1000", "--y", "1000")
     service.stopping.set()

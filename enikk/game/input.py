@@ -17,6 +17,7 @@ from pynput._util.win32 import INPUT, INPUT_union, KEYBDINPUT, MOUSEINPUT, SendI
 from pynput.mouse import Button, Controller
 
 from . import interception, window
+from .input_errors import InputNotSent
 
 
 def hold(seconds: float, guard: Callable[[], None] | None) -> None:
@@ -208,7 +209,9 @@ class InputService:
                     if index:
                         time.sleep(0.10)
                     if win32gui.GetForegroundWindow() != hwnd:
-                        return {"success": False, "error": "Target window lost focus before mouse press."}
+                        if index:
+                            raise OSError("Target window lost focus between clicks.")
+                        raise InputNotSent("Target window lost focus before mouse press.")
                     if guard is not None:
                         guard()
                         self.mouse.position = (screen_x, screen_y)
@@ -244,7 +247,7 @@ class InputService:
             guard()
         self._human_move_to(x, y, guard=guard)
         if guard is not None and self.mouse.position != (x, y):
-            raise OSError("Could not move to the requested point")
+            raise InputNotSent("Could not move to the requested point")
 
     def press_key(self, key: str, wait_time: float = 0.2, *, guard: Callable[[], None] | None = None):
         if guard is not None:
@@ -361,7 +364,7 @@ class InputService:
         if guard is not None:
             guard()
             if self.mouse.position != start:
-                raise OSError("Could not reach the requested swipe start.")
+                raise InputNotSent("Could not reach the requested swipe start.")
         self._left_button(down=True, checked=guard is not None)
         try:
 

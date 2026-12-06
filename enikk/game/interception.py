@@ -10,6 +10,8 @@ from collections.abc import Callable
 import win32gui
 import win32con
 
+from .input_errors import InputNotSent
+
 
 _LEFT_DOWN = 0x001
 _LEFT_UP = 0x002
@@ -122,7 +124,9 @@ def click(x: int, y: int, *, hwnd: int, clicks: int, duration_ms: int,
             if guard is not None:
                 guard()
             if win32gui.GetForegroundWindow() != hwnd:
-                raise OSError("Target window lost focus before mouse press.")
+                if index:
+                    raise OSError("Target window lost focus between clicks.")
+                raise InputNotSent("Target window lost focus before mouse press.")
             # Position and press in the same stroke, even after a click delay.
             send(_MouseStroke(state=_LEFT_DOWN, flags=move_flags, x=abs_x, y=abs_y))
             try:
