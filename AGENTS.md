@@ -87,6 +87,12 @@ Runtime serves the committed compiled stylesheet `enikk/static/vendor/tailwind.c
 
 Dark mode: `document.documentElement.classList` toggle persisted in `localStorage['enikk-dark']`.
 
+## Language
+
+- All source code is English: identifiers, comments, docstrings, log messages, and error text. User-facing UI copy belongs in `enikk/static/js/i18n.js`, which keeps the Chinese translations.
+- Pull request titles, descriptions, review comments, and review replies are English. Chat with the user can stay in their language.
+- Commit messages follow the English conventional-commit prefixes below.
+
 ## Commit conventions
 
 - Conventional-commit prefixes: `feat:`, `fix:`, `refactor:`, `chore:`, `style:`, `test:`.
