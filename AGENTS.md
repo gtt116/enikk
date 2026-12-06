@@ -31,7 +31,7 @@ Then, from the worktree root:
 
 ```powershell
 & .\.venv\Scripts\python.exe -m ruff check .  # lint — CI blocks on this
-& .\.venv\Scripts\python.exe -m mypy enikk  # type check — CI blocks on this
+& .\.venv\Scripts\python.exe -m mypy enikk tests  # type check — CI blocks on this (CI runs mypy over enikk/ and tests/)
 & .\.venv\Scripts\python.exe -m pytest tests\ -q  # full suite, ~75 s (loads ONNX/OCR models)
 .\build.bat  # dev build: exe + installer + zip, ~5 min
 ```

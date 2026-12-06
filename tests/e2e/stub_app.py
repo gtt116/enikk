@@ -130,7 +130,8 @@ def main() -> int:
                                    x=120, y=120, on_top=True, js_api=api)
     # The JS bridge is injected some time after create_window, so signal page
     # readiness from Python instead of pushing it from the page.
-    window.events.loaded += lambda: api._write(pageReady=True)
+    if window is not None:
+        window.events.loaded += lambda: api._write(pageReady=True)
     webview.start()
     return 0
 
