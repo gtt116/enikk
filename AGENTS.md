@@ -38,6 +38,28 @@ Then, from the worktree root:
 
 Run ruff + mypy + pytest locally before pushing; CI repeats all of them on Python 3.11 and 3.12.
 
+## Tests
+
+Every change that adds or alters behavior must ship with tests. A feature PR without new or updated tests is incomplete, and a bug fix without a regression test is not finished.
+
+- New module, HTTP endpoint, CLI command, or UI behavior: add a test file under `tests/` or extend the closest existing one, mirroring the module name (for example `enikk/cli.py` -> `tests/test_cli_workflow.py`, `enikk/automation.py` -> `tests/test_automation_cli.py`).
+- Bug fix: add a test that fails before the fix and passes after it.
+- HTTP surface: assert method and path, request validation boundaries, the success envelope, and at least one failure code; assert the endpoint still appears in the OpenAPI schema when clients depend on it.
+- Desktop input, capture, and window logic: unit-test the decision logic with fakes, and state in the PR what still needs live validation on a real desktop.
+- Keep tests deterministic and headless: no reliance on the real desktop session, wall-clock sleeps, or network unless the test is explicitly marked and skipped when unavailable.
+- End-to-end CLI tests live in `tests/e2e/` and drive a real web UI fixture with real input. They are marked `e2e`, require `ENIKK_E2E=1`, and inject real mouse input into the current desktop, so run them on an unlocked interactive session with no other automation driving the same desktop:
+
+  The fixture starts its own `enikk --service-only` with a fresh home under the pytest temp tree, so tests never read or write the real user home and can run back to back with a clean runtime file.
+
+  ```powershell
+  $env:ENIKK_E2E = "1"; $env:ENIKK_CLI = "dist\enikk\enikk-cli.exe"   # CLI is optional
+  & .\.venv\Scripts\python.exe -m pytest tests\e2e -q
+  ```
+
+  `--service-only` refuses to start when that home already has a live automation runtime file (`ENIKK_UNAVAILABLE`, code 2), and the test cleans the home up on teardown.
+  The desktop mutex only covers elevated launches, so make sure no other Enikk is driving the same desktop before an e2e run.
+- `ruff`, `mypy`, and `pytest` must all pass locally and in CI on Python 3.11 and 3.12.
+
 ## Branches, PRs, CI
 
 - `main` is protected (3 required status checks: CI 3.11, CI 3.12, Build). All changes go through pull requests, typically from `codex/`-prefixed branches.
