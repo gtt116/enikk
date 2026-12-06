@@ -56,6 +56,35 @@ jobs:
       timeout-minutes: 1
       run: |
         Write-Host "Starting smoke test..."
+        $cli = "dist\enikk\enikk-cli.exe"
+        $helpResponse = & $cli --help | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or -not $helpResponse.ok) {
+          throw "Packaged CLI help failed."
+        }
+        $missingHome = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+        $missingResponse = & $cli --home-dir $missingHome windows list | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 1 -or $missingResponse.error.code -ne "ENIKK_UNAVAILABLE") {
+          throw "Packaged CLI did not report the missing runtime."
+        }
+        @'
+        import json
+        import subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from enikk.automation_runtime import publish
+
+        with TemporaryDirectory() as home:
+            publish(Path(home) / "automation-runtime.json", 1, "a" * 64, "cli-smoke-fixture")
+            run = subprocess.run(
+                ["dist/enikk/enikk-cli.exe", "--home-dir", home, "windows", "list"],
+                capture_output=True, timeout=15,
+            )
+            assert run.returncode == 1 and json.loads(run.stdout)["error"]["code"] == "VERSION_MISMATCH"
+        '@ | .\.venv\Scripts\python.exe -
+        if ($LASTEXITCODE -ne 0) {
+          throw "Packaged CLI could not discover the protected runtime."
+        }
         $exePath = "dist\enikk\enikk.exe"
         $crashLog = "dist\enikk\enikk_crash.log"
         $errorLog = "dist\enikk\enikk_error.log"
@@ -106,6 +135,7 @@ jobs:
         name: enikk-${{ steps.version.outputs.version }}
         path: |
           dist/enikk/
+          dist/enikk-skill.zip
           installer_output/
 
     - name: Comment artifact link on PR
@@ -176,5 +206,6 @@ jobs:
       with:
         files: |
           dist/enikk-${{ steps.version.outputs.version }}.zip
+          dist/enikk-skill.zip
           installer_output/*.exe
         generate_release_notes: true

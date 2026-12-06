@@ -7,6 +7,8 @@ import threading
 
 # Enable faulthandler to catch segfaults — write to log file
 try:
+    if os.path.basename(sys.executable).casefold() == "enikk-cli.exe":
+        raise OSError("Use the console for CLI faults")
     _exe_dir = os.path.dirname(sys.executable)
     _fault_log = open(os.path.join(_exe_dir, "enikk_crash.log"), "w", encoding="utf-8")
     faulthandler.enable(file=_fault_log, all_threads=True)
@@ -69,7 +71,10 @@ def _show_error(msg: str) -> None:
 
 try:
     from enikk.__main__ import main
-    main()
+    sys.exit(main())
 except Exception as e:
+    if os.path.basename(sys.executable).casefold() == "enikk-cli.exe":
+        from enikk.cli import emit, error
+        sys.exit(emit(error("ENIKK_UNAVAILABLE", "Could not initialize the Enikk CLI.")))
     _show_error(f"Failed to start Enikk: {e}")
     sys.exit(1)

@@ -6,7 +6,7 @@ import os
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 
 # ── Build configuration ─────────────────────────────────────────────────
-# Single build mode — no console window (console=False).
+# The desktop launcher and console client share the same bundled modules.
 
 block_cipher = None
 
@@ -120,6 +120,7 @@ hiddenimports = [
     'win32event',
     'ctypes.wintypes',
     'pywintypes',
+    'win32timezone',  # File-handle metadata uses it from the pywin32 extension.
     'pythoncom',
 
     # ── OpenCV / numpy ────────────────────────────────────────────────
@@ -237,8 +238,19 @@ exe = EXE(
     uac_admin=True,
 )
 
+cli = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name='enikk-cli',
+    console=True,
+    icon=os.path.join(ENIKK_PKG, 'static', 'enikk-logo.ico'),
+)
+
 coll = COLLECT(
     exe,
+    cli,
     a.binaries,
     a.datas,
     strip=False,

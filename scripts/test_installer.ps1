@@ -42,6 +42,9 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
         if (-not (Test-Path -LiteralPath (Join-Path $destination 'enikk.exe'))) {
             throw 'Enikk application was not installed.'
         }
+        if (-not (Test-Path -LiteralPath (Join-Path $destination 'enikk-cli.exe') -PathType Leaf)) {
+            throw 'Enikk console client was not installed.'
+        }
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
             throw 'Enikk uninstaller was not installed.'
         }
@@ -107,6 +110,7 @@ try {
         Replace('{sys}\drivers\', '{src}\existing-drivers\') |
         Set-Content -LiteralPath "$fixture\installer\enikk_installer.iss" -Encoding utf8BOM
     Set-Content -LiteralPath "$fixture\dist\enikk\enikk.exe" -Value 'App fixture'
+    Set-Content -LiteralPath "$fixture\dist\enikk\enikk-cli.exe" -Value 'CLI fixture'
     Set-Content -LiteralPath "$fixture\dist\enikk\_internal\fixture.txt" -Value 'App payload fixture'
     Build-Installer 'base'
 
