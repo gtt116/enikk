@@ -13,7 +13,7 @@ def test_timed_click_reports_hold_duration_separately():
     with patch("enikk.game.input.interception.click") as click:
         result = service.click_normalized(42, 500, 500, backend="interception", duration_ms=2000)
 
-    click.assert_called_once_with(50, 50, hwnd=42, clicks=1, duration_ms=2000)
+    click.assert_called_once_with(50, 50, hwnd=42, clicks=1, duration_ms=2000, guard=None)
     assert result == {"success": True, "x": 50, "y": 50, "clicks": 1, "hold_ms": 2000}
 
 

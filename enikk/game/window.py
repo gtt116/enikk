@@ -35,6 +35,20 @@ SW_RESTORE = 9
 _user32 = ctypes.WinDLL("user32")
 _kernel32 = ctypes.WinDLL("kernel32")
 
+HWND_TOPMOST = ctypes.c_void_p(-1)
+HWND_NOTOPMOST = ctypes.c_void_p(-2)
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+VK_MENU = 0x12
+KEYEVENTF_KEYUP = 0x0002
+
+_user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+_user32.SetForegroundWindow.restype = ctypes.c_bool
+_user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                 ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+_user32.SetWindowPos.restype = ctypes.c_bool
+_user32.keybd_event.argtypes = [ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_uint, ctypes.c_void_p]
+
 _kernel32.GetCurrentThreadId.argtypes = []
 _kernel32.GetCurrentThreadId.restype = ctypes.c_ulong
 
@@ -111,10 +125,6 @@ class WindowService:
 
     def get_client_region(self, hwnd: int) -> Region | None:
         """Return the client area in screen coordinates."""
-        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
-        width = right - left
-        height = bottom - top
-
         client_left, client_top, client_right, client_bottom = win32gui.GetClientRect(hwnd)
         client_width = client_right - client_left
         client_height = client_bottom - client_top
@@ -123,11 +133,10 @@ class WindowService:
             logger.debug("Window has no client area: %dx%d", client_width, client_height)
             return None
 
-        border_width = (width - client_width) // 2
-        border_height = height - client_height - border_width
+        left, top = win32gui.ClientToScreen(hwnd, (client_left, client_top))
         return Region(
-            left=left + border_width,
-            top=top + border_height,
+            left=left,
+            top=top,
             width=client_width,
             height=client_height,
         )
@@ -143,19 +152,30 @@ class WindowService:
         if fg_hwnd == hwnd:
             return True
 
-        fg_tid = win32process.GetWindowThreadProcessId(fg_hwnd)[0]
+        fg_tid = win32process.GetWindowThreadProcessId(fg_hwnd)[0] if fg_hwnd else 0
         my_tid = _kernel32.GetCurrentThreadId()
 
-        if fg_tid != my_tid:
+        if fg_tid and fg_tid != my_tid:
             _user32.AttachThreadInput(fg_tid, my_tid, True)
 
         try:
-            _user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)
-            _user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)
+            _user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
+            _user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
             _user32.SetForegroundWindow(hwnd)
         finally:
-            if fg_tid != my_tid:
+            if fg_tid and fg_tid != my_tid:
                 _user32.AttachThreadInput(fg_tid, my_tid, False)
+
+        if win32gui.GetForegroundWindow() != hwnd:
+            # Windows refuses SetForegroundWindow when another process owns the
+            # foreground. A synthetic ALT tap makes this process eligible again
+            # without touching the previously focused window's content.
+            try:
+                _user32.keybd_event(VK_MENU, 0, 0, None)
+                _user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, None)
+                _user32.SetForegroundWindow(hwnd)
+            except Exception:
+                logger.debug("ALT fallback for force_foreground failed", exc_info=True)
 
         time.sleep(0.05)
         return win32gui.GetForegroundWindow() == hwnd

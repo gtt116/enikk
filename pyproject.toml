@@ -80,5 +80,8 @@ quote-style = "double"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "e2e: real desktop end-to-end test; requires ENIKK_E2E=1 and an interactive Windows session",
+]
 log_cli = true
 log_level = "DEBUG"

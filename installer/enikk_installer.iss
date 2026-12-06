@@ -88,8 +88,9 @@ Name: "interception"; Description: "{cm:InstallInterception}"; Flags: unchecked 
 #endif
 
 [Files]
-; PyInstaller output: enikk.exe + _internal/
+; PyInstaller output: desktop launcher, console client, and shared payload
 Source: "..\dist\enikk\enikk.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\enikk\enikk-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\enikk\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef IncludeInterception
 Source: "..\{#InterceptionDir}\{#InterceptionInstaller}"; DestDir: "{app}\{#InterceptionDir}\command line installer"; Tasks: interception; Flags: ignoreversion

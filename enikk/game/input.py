@@ -2,16 +2,63 @@
 from __future__ import annotations
 
 import ctypes
+from collections.abc import Callable
+from contextlib import ExitStack
 import math
 import random
 import time
 
 import numpy as np
 import pyautogui
+import win32clipboard
+import win32con
 import win32gui
+from pynput._util.win32 import INPUT, INPUT_union, KEYBDINPUT, MOUSEINPUT, SendInput
 from pynput.mouse import Button, Controller
 
 from . import interception, window
+from .input_errors import InputNotSent
+
+
+def hold(seconds: float, guard: Callable[[], None] | None) -> None:
+    """Wait for a held input while checking for cancellation or target changes."""
+    if guard is None:
+        time.sleep(seconds)
+        return
+    end = time.monotonic() + seconds
+    while (remaining := end - time.monotonic()) > 0:
+        time.sleep(min(0.1, remaining))
+        guard()
+
+
+def _inject(event: INPUT) -> None:
+    if SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+        raise OSError("Windows rejected the input event")
+
+
+def _key_event(vk: int, *, up: bool = False) -> None:
+    # The high byte identifies extended scan codes such as arrows and Home.
+    scan = ctypes.windll.user32.MapVirtualKeyW(vk, 4)  # MAPVK_VK_TO_VSC_EX
+    flags = KEYBDINPUT.EXTENDEDKEY if scan >> 8 == 0xE0 else 0
+    if up:
+        flags |= KEYBDINPUT.KEYUP
+    _inject(INPUT(type=INPUT.KEYBOARD, value=INPUT_union(ki=KEYBDINPUT(
+        wVk=vk, wScan=scan & 0xFF, dwFlags=flags,
+    ))))
+
+
+def _key_down(key: str, pressed: ExitStack, active: set[int]) -> None:
+    modifiers, vk = divmod(pyautogui.platformModule.keyboardMapping[key], 256)
+    if vk in active:
+        raise ValueError("A hotkey cannot press the same virtual key twice")
+    with ExitStack() as temporary:
+        for bit, modifier in ((4, win32con.VK_MENU), (2, win32con.VK_CONTROL), (1, win32con.VK_SHIFT)):
+            if modifiers & bit and modifier not in active:
+                _key_event(modifier)
+                temporary.callback(_key_event, modifier, up=True)
+        _key_event(vk)
+        pressed.callback(_key_event, vk, up=True)
+        active.add(vk)
 
 
 class InputService:
@@ -21,21 +68,36 @@ class InputService:
         self.window = window_service or window.WindowService()
         self.mouse = Controller()
 
-    def click_screen(self, x: int, y: int, clicks: int = 1) -> dict:
+    def _left_button(self, *, down: bool, checked: bool) -> None:
+        if checked:
+            flag = MOUSEINPUT.LEFTDOWN if down else MOUSEINPUT.LEFTUP
+            _inject(INPUT(type=INPUT.MOUSE, value=INPUT_union(mi=MOUSEINPUT(dwFlags=flag))))
+        elif down:
+            self.mouse.press(Button.left)
+        else:
+            self.mouse.release(Button.left)
+
+    def click_screen(self, x: int, y: int, clicks: int = 1, *,
+                     guard: Callable[[], None] | None = None) -> dict:
         """Click at absolute screen coordinates with human-like movement and timing."""
-        self._human_move_to(x, y)
+        self.mouse_move_screen(x, y, guard=guard)
 
         for i in range(clicks):
             if i > 0:
                 time.sleep(random.uniform(0.10, 0.25))
             time.sleep(random.uniform(0.05, 0.15))
-            self.mouse.press(Button.left)
-            time.sleep(random.uniform(0.04, 0.10))
-            self.mouse.release(Button.left)
+            if guard is not None:
+                guard()
+                self.mouse.position = (x, y)
+            try:
+                self._left_button(down=True, checked=guard is not None)
+                hold(random.uniform(0.04, 0.10), guard)
+            finally:
+                self._left_button(down=False, checked=guard is not None)
 
         return {"success": True, "x": x, "y": y, "clicks": clicks}
 
-    def _human_move_to(self, x: int, y: int) -> None:
+    def _human_move_to(self, x: int, y: int, *, guard: Callable[[], None] | None = None) -> None:
         """Move mouse to (x, y) along a natural Bezier curve with jitter."""
         target = np.array([x, y], dtype=float)
         cur = np.array(self.mouse.position, dtype=float)
@@ -56,6 +118,8 @@ class InputService:
         duration = min(max(distance / 800, 0.2), 0.7)
 
         for i in range(1, segments + 1):
+            if guard is not None:
+                guard()
             t = i / segments
             eased = t * t * (3 - 2 * t)
             pos = (1 - eased)**3 * cur + \
@@ -94,6 +158,7 @@ class InputService:
     def click_normalized(
         self, hwnd: int, x: int, y: int, *, activate: bool = True, clicks: int = 1,
         backend: str = "pynput", duration_ms: int | None = None,
+        guard: Callable[[], None] | None = None,
     ) -> dict:
         """Click at normalized [0, 1000] coordinates within a window client area."""
         if not self.window.is_valid(hwnd):
@@ -102,22 +167,23 @@ class InputService:
         if backend != "pynput" or duration_ms is not None:
             return self._click_with_backend(
                 hwnd, x, y, activate=activate, clicks=clicks, backend=backend,
-                duration_ms=50 if duration_ms is None else duration_ms,
+                duration_ms=50 if duration_ms is None else duration_ms, guard=guard,
             )
 
         region = self.window.get_client_region(hwnd)
         if region is None:
             return {"success": False, "error": "Window client region not available"}
 
-        abs_x = region.left + int(x / 1000 * region.width)
-        abs_y = region.top + int(y / 1000 * region.height)
+        abs_x = region.left + min(region.width - 1, x * region.width // 1000)
+        abs_y = region.top + min(region.height - 1, y * region.height // 1000)
         if activate:
             self.window.force_foreground(hwnd)
             time.sleep(0.2)
-        return self.click_screen(abs_x, abs_y, clicks=clicks)
+        return self.click_screen(abs_x, abs_y, clicks=clicks, guard=guard)
 
     def _click_with_backend(
         self, hwnd: int, x: int, y: int, *, activate: bool, backend: str, clicks: int, duration_ms: int,
+        guard: Callable[[], None] | None = None,
     ) -> dict:
         """Perform timed left clicks at a normalized client-area point."""
         if backend not in ("pynput", "interception"):
@@ -134,20 +200,29 @@ class InputService:
 
         try:
             if backend == "interception":
-                interception.click(screen_x, screen_y, hwnd=hwnd, clicks=clicks, duration_ms=duration_ms)
+                interception.click(
+                    screen_x, screen_y, hwnd=hwnd, clicks=clicks, duration_ms=duration_ms, guard=guard,
+                )
             else:
-                self._human_move_to(screen_x, screen_y)
+                self.mouse_move_screen(screen_x, screen_y, guard=guard)
                 for index in range(clicks):
                     if index:
                         time.sleep(0.10)
                     if win32gui.GetForegroundWindow() != hwnd:
-                        return {"success": False, "error": "Target window lost focus before mouse press."}
-                    self.mouse.press(Button.left)
+                        if index:
+                            raise OSError("Target window lost focus between clicks.")
+                        raise InputNotSent("Target window lost focus before mouse press.")
+                    if guard is not None:
+                        guard()
+                        self.mouse.position = (screen_x, screen_y)
                     try:
-                        time.sleep(duration_ms / 1000)
+                        self._left_button(down=True, checked=guard is not None)
+                        hold(duration_ms / 1000, guard)
                     finally:
-                        self.mouse.release(Button.left)
+                        self._left_button(down=False, checked=guard is not None)
         except OSError as exc:
+            if guard is not None:
+                raise
             return {"success": False, "error": str(exc)}
         return {"success": True, "x": screen_x, "y": screen_y, "clicks": clicks, "hold_ms": duration_ms}
 
@@ -166,20 +241,41 @@ class InputService:
     def mouse_up(self):
         pyautogui.mouseUp()
 
-    def mouse_move_screen(self, x: int, y: int):
+    def mouse_move_screen(self, x: int, y: int, *, guard: Callable[[], None] | None = None):
         """Move mouse with human-like curved path and jitter."""
-        self._human_move_to(x, y)
+        if guard is not None:
+            guard()
+        self._human_move_to(x, y, guard=guard)
+        if guard is not None and self.mouse.position != (x, y):
+            raise InputNotSent("Could not move to the requested point")
 
-    def press_key(self, key: str, wait_time: float = 0.2):
-        pyautogui.keyDown(key)
-        time.sleep(wait_time)
-        pyautogui.keyUp(key)
+    def press_key(self, key: str, wait_time: float = 0.2, *, guard: Callable[[], None] | None = None):
+        if guard is not None:
+            with ExitStack() as pressed:
+                guard()
+                _key_down(key, pressed, set())
+                hold(wait_time, guard)
+        else:
+            pyautogui.keyDown(key)
+            try:
+                time.sleep(wait_time)
+            finally:
+                # The public keyUp runs the failsafe before releasing the key.
+                pyautogui.platformModule._keyUp(key)
 
-    def hotkey(self, *keys: str):
+    def hotkey(self, *keys: str, guard: Callable[[], None] | None = None):
         """Press a combination of keys simultaneously (e.g. hotkey('alt', 'left'))."""
-        pyautogui.hotkey(*keys)
+        if guard is None:
+            pyautogui.hotkey(*keys)
+            return
+        active: set[int] = set()
+        with ExitStack() as pressed:
+            for key in keys:
+                guard()
+                _key_down(key, pressed, active)
 
-    def scroll(self, x: int, y: int, clicks: int, direction: str = "vertical") -> dict:
+    def scroll(self, x: int, y: int, clicks: int, direction: str = "vertical", *,
+               guard: Callable[[], None] | None = None) -> dict:
         """Scroll mouse wheel at specified screen coordinates with human-like movement.
 
         Args:
@@ -187,7 +283,7 @@ class InputService:
             clicks: Scroll amount (positive=up/right, negative=down/left)
             direction: "vertical" or "horizontal"
         """
-        self._human_move_to(x, y)
+        self.mouse_move_screen(x, y, guard=guard)
         time.sleep(random.uniform(0.05, 0.15))
 
         # Scroll in small chunks with random delays between them
@@ -198,7 +294,15 @@ class InputService:
         while remaining > 0:
             # Humans typically scroll 2-6 clicks at a time
             chunk = min(random.randint(2, 6), remaining)
-            if direction == "horizontal":
+            if guard is not None:
+                guard()
+                self.mouse.position = (x, y)
+                flag = win32con.MOUSEEVENTF_HWHEEL if direction == "horizontal" else win32con.MOUSEEVENTF_WHEEL
+                event = INPUT(type=INPUT.MOUSE, value=INPUT_union(mi=MOUSEINPUT(
+                    mouseData=sign * chunk * win32con.WHEEL_DELTA, dwFlags=flag,
+                )))
+                _inject(event)
+            elif direction == "horizontal":
                 pyautogui.hscroll(sign * chunk)
             else:
                 pyautogui.scroll(sign * chunk)
@@ -208,55 +312,31 @@ class InputService:
 
         return {"success": True, "x": x, "y": y, "clicks": clicks}
 
-    def type_text(self, text: str) -> dict:
-        """Type text via clipboard (Ctrl+V) to support Unicode/CJK characters."""
+    def type_text(self, text: str, *, guard: Callable[[], None] | None = None) -> dict:
+        """Type Unicode text via clipboard paste."""
         if not text:
             return {"success": False, "error": "Empty text"}
 
-        CF_UNICODETEXT = 13
-        encoded = text.encode("utf-16-le") + b"\x00\x00"
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        owner = win32gui.CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, 0, 0, 0, None)
+        try:
+            try:
+                win32clipboard.OpenClipboard(owner)
+                try:
+                    win32clipboard.EmptyClipboard()
+                    win32clipboard.SetClipboardText(text, win32con.CF_UNICODETEXT)
+                finally:
+                    win32clipboard.CloseClipboard()
+            except win32clipboard.error:
+                return {"success": False, "error": "Could not set clipboard text"}
+        finally:
+            win32gui.DestroyWindow(owner)
 
-        kernel32.GlobalAlloc.restype = ctypes.c_void_p
-        kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
-        kernel32.GlobalLock.restype = ctypes.c_void_p
-        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-        kernel32.GlobalUnlock.restype = ctypes.c_bool
-        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-        kernel32.GlobalFree.restype = ctypes.c_void_p
-        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
-        user32.OpenClipboard.argtypes = [ctypes.c_void_p]
-        user32.EmptyClipboard.restype = ctypes.c_bool
-        user32.SetClipboardData.restype = ctypes.c_void_p
-        user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
-        user32.CloseClipboard.restype = ctypes.c_bool
-
-        buf = kernel32.GlobalAlloc(0x0042, len(encoded))  # GMEM_MOVEABLE | GMEM_ZEROINIT
-        if not buf:
-            return {"success": False, "error": "GlobalAlloc failed"}
-        ptr = kernel32.GlobalLock(buf)
-        if not ptr:
-            kernel32.GlobalFree(buf)
-            return {"success": False, "error": "GlobalLock failed"}
-        ctypes.memmove(ptr, encoded, len(encoded))
-        kernel32.GlobalUnlock(buf)
-
-        if not user32.OpenClipboard(None):
-            kernel32.GlobalFree(buf)
-            return {"success": False, "error": "OpenClipboard failed"}
-        user32.EmptyClipboard()
-        ok = user32.SetClipboardData(CF_UNICODETEXT, buf)
-        user32.CloseClipboard()
-        if not ok:
-            kernel32.GlobalFree(buf)
-            return {"success": False, "error": "SetClipboardData failed"}
-
-        pyautogui.hotkey("ctrl", "v")
+        self.hotkey("ctrl", "v", guard=guard)
         time.sleep(0.1)
         return {"success": True, "length": len(text)}
 
-    def swipe_screen(self, p1, p2, speed: float = 1.0):
+    def swipe_screen(self, p1, p2, speed: float = 1.0, *,
+                     guard: Callable[[], None] | None = None):
         """Natural swipe using cubic Bezier curve with easing and random jitter."""
         p1 = np.array(p1, dtype=float)
         p2 = np.array(p2, dtype=float)
@@ -277,33 +357,49 @@ class InputService:
         base_time = distance / (200 * speed)
         total_time = random.uniform(max(0.08, base_time * 0.8), base_time * 1.2)
 
-        self.mouse.position = (int(p1[0]), int(p1[1]))
+        start = (int(p1[0]), int(p1[1]))
+        end = (int(p2[0]), int(p2[1]))
+        self.mouse.position = start
         time.sleep(random.uniform(0.01, 0.03))
-        self.mouse.press(Button.left)
+        if guard is not None:
+            guard()
+            if self.mouse.position != start:
+                raise InputNotSent("Could not reach the requested swipe start.")
+        self._left_button(down=True, checked=guard is not None)
+        try:
 
-        for i in range(1, segments + 1):
-            # Ease-in-out: slow at start/end, faster in middle
-            t = i / segments
-            eased = t * t * (3 - 2 * t)
+            for i in range(1, segments + 1):
+                if guard is not None:
+                    guard()
+                # Ease-in-out: slow at start/end, faster in middle
+                t = i / segments
+                eased = t * t * (3 - 2 * t)
 
-            # Cubic Bezier interpolation
-            b = (1 - eased)**3 * p1 + \
-                3 * (1 - eased)**2 * eased * cp1 + \
-                3 * (1 - eased) * eased**2 * cp2 + \
-                eased**3 * p2
+                # Cubic Bezier interpolation
+                b = (1 - eased)**3 * p1 + \
+                    3 * (1 - eased)**2 * eased * cp1 + \
+                    3 * (1 - eased) * eased**2 * cp2 + \
+                    eased**3 * p2
 
-            # Add small random jitter (±1-2 pixels)
-            jitter = np.array([random.uniform(-1.5, 1.5), random.uniform(-1.5, 1.5)])
-            pos = b + jitter
+                # Add small random jitter (±1-2 pixels)
+                jitter = np.array([random.uniform(-1.5, 1.5), random.uniform(-1.5, 1.5)])
+                pos = b + jitter
 
-            self.mouse.position = (int(pos[0]), int(pos[1]))
+                if guard is not None and i == segments:
+                    self.mouse.position = end
+                else:
+                    self.mouse.position = (int(pos[0]), int(pos[1]))
 
-            # Variable delay: longer at start/end, shorter in middle
-            delay_factor = 1.0 + 0.5 * (1 - math.sin(math.pi * eased))
-            step_delay = (total_time / segments) * delay_factor
-            time.sleep(max(0.001, step_delay))
-
-        self.mouse.release(Button.left)
+                # Variable delay: longer at start/end, shorter in middle
+                delay_factor = 1.0 + 0.5 * (1 - math.sin(math.pi * eased))
+                step_delay = (total_time / segments) * delay_factor
+                time.sleep(max(0.001, step_delay))
+            if guard is not None:
+                guard()
+                if self.mouse.position != end:
+                    raise OSError("Could not reach the requested swipe end.")
+        finally:
+            self._left_button(down=False, checked=guard is not None)
 
 
 Input = InputService

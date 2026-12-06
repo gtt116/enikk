@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from hermes_cli.auth import PROVIDER_REGISTRY
 from pydantic import BaseModel, Field, field_validator
 
+from .automation import Automation, create_automation_router
 from .config import enikk_home
 from . import telemetry
 from .cron import create_job as cron_create, list_jobs as cron_list, get_job as cron_get
@@ -83,12 +84,19 @@ def create_app(
     im_bridge=None,
     get_update_info: Callable[[], UpdateInfo | None] | None = None,
     cron_runner=None,
+    automation: Automation | None = None,
+    automation_token: str | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Enikk API",
         description=__description__,
         version=__version__,
     )
+
+    if automation is not None:
+        if automation_token is None:
+            raise ValueError("An automation token is required.")
+        app.include_router(create_automation_router(automation, automation_token), prefix="/api")
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.is_dir():
@@ -105,6 +113,10 @@ def create_app(
     @app.get("/api/version")
     def get_version():
         return {"version": __version__}
+
+    @app.get("/api/automation/status")
+    def get_automation_status():
+        return {"enabled": automation is not None}
 
     @app.get("/api/sessions")
     def list_sessions(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):

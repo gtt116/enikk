@@ -705,6 +705,14 @@
               <div class="text-sm text-gray-700 font-medium truncate">Enikk</div>
               <div class="text-[10px] text-gray-300 leading-tight select-none" x-text="appVersion"
                    @click="debugClicks++; clearTimeout(_debugTimer); _debugTimer = setTimeout(() => debugClicks=0, 3000); if(debugClicks>=5){switchToDebug(); debugClicks=0}"></div>
+              <div class="flex items-center gap-1.5 mt-0.5"
+                   :title="serviceStatus.enabled ? t('sidebar.service_ready_tip') : t('sidebar.service_off_tip')">
+                <span class="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                      :class="serviceStatus.enabled ? 'bg-green-500' : 'bg-gray-500'"></span>
+                <span class="text-[10px] leading-none"
+                      :class="serviceStatus.enabled ? 'text-green-600' : 'text-gray-400'"
+                      x-text="serviceStatus.enabled ? t('sidebar.service_ready') : t('sidebar.service_off')"></span>
+              </div>
             </div>
           </div>
         </div>
