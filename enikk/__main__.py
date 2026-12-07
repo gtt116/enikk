@@ -323,8 +323,16 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
             logger.info("No config.yaml found at %s, using defaults", config_path)
     except Exception as e:
         logger.exception("Failed to load config")
-        _show_error(f"配置文件读取失败: {e}")
-        _shutdown()
+        if service_only:
+            telemetry.enabled = False
+            print(json.dumps({"ok": False, "error": {
+                "code": "STARTUP_FAILED",
+                "message": f"Failed to load config: {e}",
+            }}), flush=True)
+            _shutdown(1)
+        else:
+            _show_error(f"配置文件读取失败: {e}")
+            _shutdown()
 
     _phase("config")
 
@@ -479,8 +487,10 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
                                   model_name=cfg.model.default or None)
 
             if not integrations.ui:
-                logger.info("Service-only mode ready: http://%s:%s/ (UI, agent, IM, cron disabled)",
-                            server_host, actual_port)
+                logger.info(
+                    "Service-only mode ready: http://%s:%s/ "
+                    "(desktop window, IM, cron runner, telemetry, updates disabled)",
+                    server_host, actual_port)
             else:
                 _set_status("Ready")
                 _window_ref[0].load_url(f"http://{server_host}:{actual_port}?lang={cfg.language}")
