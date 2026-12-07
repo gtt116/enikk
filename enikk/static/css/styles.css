@@ -352,3 +352,38 @@ body.sidebar-collapsed #main-content { padding-left: 0; }
   20%, 40%, 60%, 80% { transform: translateX(12px); }
 }
 #config-modal-content.shake { animation: shake 0.5s ease-in-out; }
+
+.mode-home {
+  min-height: 100%;
+  display: grid;
+  align-content: center;
+  padding: 2rem 1.25rem;
+}
+.mode-home-content { width: min(100%, 40rem); margin: auto; }
+.mode-home h2 { margin-bottom: 1rem; font-size: 1.75rem; font-weight: 600; }
+.mode-home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .875rem;
+}
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .6rem;
+  padding: 1.25rem;
+  border: 1px solid var(--c-border);
+  border-radius: .875rem;
+  background: var(--c-surface);
+}
+.mode-card h3 { font-weight: 600; }
+.mode-card p { font-size: .875rem; line-height: 1.6; color: var(--c-text-muted); }
+.mode-card a, .mode-card button {
+  margin-top: auto;
+  padding-top: .5rem;
+  color: var(--c-accent);
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mode-card a:hover, .mode-card button:hover { text-decoration: underline; }

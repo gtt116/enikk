@@ -439,8 +439,10 @@ class TestStaticFiles:
     def test_index_serves_frontend(self, client):
         c, _ = client
         response = c.get("/")
-        # Should either serve index.html or return 404 if static dir doesn't exist
-        assert response.status_code in (200, 404)
+        assert response.status_code == 200
+        assert "t('chat.agent_mode')" in response.text
+        assert "t('chat.service_mode')" in response.text
+        assert '#set-up-the-enikk-cli-skill-for-an-external-agent' in response.text
 
     def test_static_mount(self, client):
         c, _ = client
