@@ -6,26 +6,12 @@ Guidance for AI coding agents working in the Enikk repository. This file covers 
 
 Windows repository. Python 3.12 locally; CI also checks 3.11.
 
-### Development virtual environment
-
-We recommend a dedicated Python virtual environment for Enikk development. The examples use `.venv` in the repository root. An editable install points Enikk and its console scripts to the checkout where it was installed. Use the interpreter from the environment you created for the current checkout.
-
-Create the environment from the repository root.
+We recommend a dedicated `.venv` in the repository root for development.
 
 ```powershell
 python -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -U pip
 & .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
-
-`.venv/` is git-ignored and never committed.
-
-Pitfalls seen in practice:
-
-- Check the interpreter first: `python -V` must satisfy `requires-python = ">=3.11"` (CI covers 3.11 and 3.12; 3.12 is used locally). Where the default `python` is older, create the venv from a matching interpreter, e.g. `py -3.12 -m venv .venv` or `uv venv .venv --python 3.12`.
-- A uv-created venv ships without pip, so `python -m pip` fails with `No module named pip`. Run `python -m ensurepip --upgrade` once, or drive installs with `uv pip install --python .venv\Scripts\python.exe ...`.
-- In PowerShell, always prefix with `&`: a bare `.venv\Scripts\python.exe` is parsed as a module name and fails with `The module '.venv' could not be loaded`.
-- Run `& .\.venv\Scripts\python.exe -m pip show enikk` and check that `Editable project location` points to the current checkout. If it points elsewhere, create a dedicated environment for this checkout.
 
 Run the checks from the repository root.
 
