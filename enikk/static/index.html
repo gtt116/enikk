@@ -818,19 +818,19 @@
       <div class="flex-1 overflow-y-auto overflow-x-hidden" x-ref="msgContainer" @scroll="handleScroll">
 
     <!-- Empty state -->
-    <section x-show="activeMessages().length === 0" class="mode-home" aria-labelledby="mode-home-title">
+    <section x-show="activeMessages().length === 0" class="mode-home" aria-labelledby="mode-home-title" data-testid="mode-home">
       <div class="mode-home-content">
         <h2 id="mode-home-title">Enikk</h2>
         <div class="mode-home-grid">
-          <section class="mode-card">
+          <section class="mode-card" data-testid="mode-agent">
             <h3 x-text="t('chat.agent_mode')"></h3>
             <p x-text="t('chat.agent_mode_description')"></p>
-            <button type="button" @click="$refs.inputRef.focus()" x-text="t('chat.start_task')"></button>
+            <button type="button" data-testid="mode-agent-action" @click="$refs.inputRef.focus()" x-text="t('chat.start_task')"></button>
           </section>
-          <section class="mode-card">
+          <section class="mode-card" data-testid="mode-service">
             <h3 x-text="t('chat.service_mode')"></h3>
             <p x-text="t('chat.service_mode_description')"></p>
-            <a href="https://github.com/gtt116/enikk#set-up-the-enikk-cli-skill-for-an-external-agent" target="_blank" rel="noopener noreferrer" x-text="t('chat.connect_agent')"></a>
+            <a href="https://github.com/gtt116/enikk#set-up-the-enikk-cli-skill-for-an-external-agent" target="_blank" rel="noopener noreferrer" data-testid="mode-service-action" x-text="t('chat.connect_agent')"></a>
           </section>
         </div>
       </div>
