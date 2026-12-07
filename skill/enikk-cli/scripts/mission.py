@@ -20,7 +20,7 @@ def mission(call, hwnd: int, image: Path, *, attempts: int = 8, pause: float = 0
 
     def observe():
         nonlocal screenshot
-        response = call("observe", "analyze", "--hwnd", str(hwnd), "--image-out", str(image))
+        response = call("observe", "--hwnd", str(hwnd), "--image-out", str(image))
         if not response["ok"]:
             return None
         result = response["result"]

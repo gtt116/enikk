@@ -103,6 +103,7 @@ def test_discovery_rejects_stale_pid(tmp_path):
     (["action", "swipe", "--hwnd", "42", "--x1", "0", "--y1", "0", "--x2", "1", "--y2", "1",
       "--speed", "nan"], "INVALID_ARGUMENT"),
     (["action", "hotkey", "--hwnd", "42", "--key", "enter"], "INVALID_ARGUMENT"),
+    (["observe", "--hwnd", "42", "--no-analyze"], "INVALID_ARGUMENT"),
     (["windows", "list"], "ENIKK_UNAVAILABLE"),
 ])
 def test_entry_returns_one_json_error(args, code, tmp_path):
@@ -142,10 +143,10 @@ def test_window_filters_apply_together(service):
     assert execute(service, payload("windows", "list")) == {"windows": windows}
 
 
-def test_analyze_uses_same_frame_and_capture_skips_recognition(service, tmp_path):
+def test_observe_analyzes_the_saved_frame_by_default_and_can_skip_recognition(service, tmp_path):
     controller = service.controller
     path = tmp_path / "shot.jpeg"
-    result = execute(service, payload("observe", "analyze", "--hwnd", "42", "--image-out", str(path)))
+    result = execute(service, payload("observe", "--hwnd", "42", "--image-out", str(path)))
     controller.ui_parser.parse.assert_called_once()
     assert controller.ui_parser.parse.call_args.args[0] is controller.capture.capture.return_value
     assert result["parse_status"] == "ocr_only"
@@ -158,14 +159,16 @@ def test_analyze_uses_same_frame_and_capture_skips_recognition(service, tmp_path
     assert image.shape == (15, 20, 3) and (image == 127).all()
 
     controller.ui_parser.parse.reset_mock()
-    result = execute(service, payload("observe", "capture", "--hwnd", "42", "--image-out", str(path)))
+    result = execute(service, payload("observe", "--hwnd", "42", "--no-analyze", "--image-out", str(path)))
     assert result["parse_status"] == "skipped"
+    assert "ui_elements" not in result
+    assert "jpeg" in result
     controller.ui_parser.parse.assert_not_called()
 
 
 def test_capture_rejects_geometry_change_and_invalid_handle(service):
     controller = service.controller
-    args = payload("observe", "analyze", "--hwnd", "42")
+    args = payload("observe", "--hwnd", "42")
     controller.window.get_client_region.side_effect = [Region(5, 6, 40, 30), Region(6, 6, 40, 30)]
     with pytest.raises(AutomationError) as exc:
         execute(service, args)
@@ -266,7 +269,7 @@ def test_type_text_sets_unicode_clipboard_and_pastes(monkeypatch):
 @pytest.mark.parametrize("failure", ["shutdown", "deadline"])
 def test_queued_capture_checks_request_before_activating(service, monkeypatch, failure):
     deadline = monotonic() + 5
-    request = payload("observe", "analyze", "--hwnd", "42") | {"deadline": deadline}
+    request = payload("observe", "--hwnd", "42") | {"deadline": deadline}
     target = Mock(wraps=service._target)
     monkeypatch.setattr(service, "_target", target)
 
@@ -325,8 +328,9 @@ def test_slow_swipe_timeout_covers_4k_display(monkeypatch):
 
 @pytest.mark.parametrize("argv", [
     ["windows", "list", "--title", "A & B 妮姬", "--exe", "Game.exe"],
-    ["observe", "capture", "--hwnd", "42", "--image-out", "shot.jpeg"],
-    ["observe", "analyze", "--hwnd", "42"],
+    ["observe", "--hwnd", "42", "--no-analyze", "--image-out", "shot.jpeg"],
+    ["observe", "--hwnd", "42"],
+    ["observe", "--hwnd", "42", "--image-out", "shot.jpeg"],
     ["action", "click", "--hwnd", "42", "--x", "1000", "--y", "0", "--backend", "interception"],
     ["action", "move", "--hwnd", "42", "--x", "0", "--y", "1000"],
     ["action", "scroll", "--hwnd", "42", "--x", "0", "--y", "0", "--clicks", "-3"],
@@ -362,6 +366,10 @@ def test_cli_maps_each_command_to_a_typed_public_endpoint(service, monkeypatch, 
         assert params.text == "测试"
     if group == "windows":
         assert params.title == "A & B 妮姬"
+    if group == "observe":
+        expected_mode = "capture" if "--no-analyze" in argv else "analyze"
+        assert endpoint == f"/api/observe/{expected_mode}"
+        assert params.include_image == ("--image-out" in argv)
     path = urlsplit(endpoint).path
     schema = client.get("/openapi.json").json()
     assert method.lower() in schema["paths"][path]
