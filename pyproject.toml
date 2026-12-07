@@ -46,6 +46,7 @@ dependencies = [
 dev = [
     "pytest==9.0.3",
     "pytest-asyncio==1.4.0",
+    "playwright==1.65.3",
     "ruff==0.15.15",
     "mypy==2.1.0",
     "pyinstaller==6.21.0",
@@ -82,6 +83,7 @@ quote-style = "double"
 testpaths = ["tests"]
 markers = [
     "e2e: real desktop end-to-end test; requires ENIKK_E2E=1 and an interactive Windows session",
+    "ui: browser UI test against service-only Enikk; requires ENIKK_UI=1 and the real weights",
 ]
 log_cli = true
 log_level = "DEBUG"
