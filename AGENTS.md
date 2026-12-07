@@ -6,28 +6,14 @@ Guidance for AI coding agents working in the Enikk repository. This file covers 
 
 Windows repository. Python 3.12 locally; CI also checks 3.11.
 
-### Per-worktree virtual environment (required)
-
-Every checkout must own its `.venv` — including each `git worktree` created under `.codex-webui-worktrees/`. Never run the checks through another checkout's interpreter, and never share a `.venv` between worktrees: an editable install pins the distribution and its console scripts to the tree that created it, so a borrowed venv runs `enikk` code from the other checkout. If `.venv` is missing in the current worktree, create it instead of borrowing one.
-
-Create it once per worktree:
+We recommend a dedicated `.venv` in the repository root for development.
 
 ```powershell
 python -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -U pip
 & .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-`.venv/` is git-ignored and never committed.
-
-Pitfalls seen in practice:
-
-- Check the interpreter first: `python -V` must satisfy `requires-python = ">=3.11"` (CI covers 3.11 and 3.12; 3.12 is used locally). Where the default `python` is older, create the venv from a matching interpreter, e.g. `py -3.12 -m venv .venv` or `uv venv .venv --python 3.12`.
-- A uv-created venv ships without pip, so `python -m pip` fails with `No module named pip`. Run `python -m ensurepip --upgrade` once, or drive installs with `uv pip install --python .venv\Scripts\python.exe ...`.
-- In PowerShell, always prefix with `&`: a bare `.venv\Scripts\python.exe` is parsed as a module name and fails with `The module '.venv' could not be loaded`.
-- Confirm the venv belongs to this worktree: `pip show enikk` must print `Editable project location: <this worktree root>`. If it points at another checkout, delete the venv and recreate it.
-
-Then, from the worktree root:
+Run the checks from the repository root.
 
 ```powershell
 & .\.venv\Scripts\python.exe -m ruff check .  # lint — CI blocks on this
