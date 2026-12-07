@@ -7,9 +7,8 @@ description: Use the Enikk CLI to find a Windows window, read its screen, and se
 
 Run Enikk in the same unlocked interactive Windows session as the CLI.
 
-Invoke `enikk <command>` (pip install), `python -m enikk <command>` (source checkout), or
-`enikk-cli.exe <command>` (desktop build). Put `--home-dir <path>` before the command for a
-custom data directory.
+Run `enikk-cli.exe <command>`. Use the full path to `enikk-cli.exe` beside `enikk.exe` if it
+is outside your `PATH`. Put `--home-dir <path>` before the command for a custom data directory.
 
 Each command prints one JSON object and exits 0 on success. Check `ok` before using `result`.
 Diagnostics go to stderr. Use `--help` for command arguments.
@@ -81,4 +80,4 @@ Spending actions need explicit authorization plus a game-specific verification r
 Validate agent-written branches live before scheduling them. Report the last confirmed
 state, last action, outcome certainty, and screenshot path when available.
 
-[Example workflow](scripts/mission.py)
+Pass `--cli <path to enikk-cli.exe>` when running the [example workflow](scripts/mission.py).
