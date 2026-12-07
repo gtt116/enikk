@@ -58,14 +58,14 @@ def parser() -> Parser:
     listing = windows.add_parser("list", allow_abbrev=False)
     listing.add_argument("--title", default="")
     listing.add_argument("--exe", default="")
-    observe = groups.add_parser("observe").add_subparsers(dest="command", required=True)
+    observe = groups.add_parser("observe", allow_abbrev=False)
+    observe.set_defaults(command="analyze")
+    observe.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
+    observe.add_argument("--image-out", help="Save the captured frame as a JPEG")
+    observe.add_argument("--no-analyze", action="store_const", const="capture", dest="command",
+                         help="Skip OCR and icon detection (requires --image-out)")
+
     actions = groups.add_parser("action").add_subparsers(dest="command", required=True)
-
-    for name in ("capture", "analyze"):
-        command = observe.add_parser(name, allow_abbrev=False)
-        command.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
-        command.add_argument("--image-out", required=name == "capture")
-
     for name in ("click", "move", "scroll", "swipe", "press-key", "hotkey", "type-text"):
         command = actions.add_parser(name, allow_abbrev=False)
         command.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
@@ -95,8 +95,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser().parse_args(argv)
     if getattr(args, "command", None) == "hotkey" and len(args.key) < 2:
         raise InvalidArgument("A hotkey requires at least two --key arguments.")
-    if getattr(args, "image_out", None) == "":
-        raise InvalidArgument("--image-out requires a file path.")
+    if args.group == "observe":
+        if args.image_out == "":
+            raise InvalidArgument("--image-out requires a file path.")
+        if args.command == "capture" and args.image_out is None:
+            raise InvalidArgument("--no-analyze requires --image-out.")
     return args
 
 

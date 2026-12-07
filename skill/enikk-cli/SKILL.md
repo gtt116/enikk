@@ -21,8 +21,7 @@ Diagnostics go to stderr. Use `--help` for command arguments.
 | Command | Arguments |
 | --- | --- |
 | `windows list` | `[--title <substring>] [--exe <name>]` |
-| `observe capture` | `--hwnd <hwnd> --image-out <path>` |
-| `observe analyze` | `--hwnd <hwnd> [--image-out <path>]` |
+| `observe` | `--hwnd <hwnd> [--image-out <path>] [--no-analyze]` |
 | `action click` | `--hwnd --x --y [--clicks N] [--duration-ms MS] [--backend pynput\|interception]` |
 | `action move` | `--hwnd --x --y` |
 | `action scroll` | `--hwnd --x --y --clicks N [--direction vertical\|horizontal]` |
@@ -44,22 +43,24 @@ exists. Rediscover it after a restart or reconnect.
 
 ## observe
 
-Both subcommands return `hwnd`, `timestamp`, `width`, `height`, `geometry`, and `parse_status`.
+`observe` returns `hwnd`, `timestamp`, `width`, `height`, `geometry`, and `parse_status`.
 `width` and `height` describe the original client area.
 
-- `observe capture` saves a JPEG without running recognition. Its `parse_status` is `skipped`.
-- `observe analyze` returns `ui_elements` and sets `parse_status` to `ocr_yolo` or `ocr_only`.
-  Each element has a `bbox` `[x1,y1,x2,y2]` and a `center` `[x,y]` in `0..1000` client-area
-  coordinates, plus `text`, `label`, and `confidence` when available. Verify that the screen
-  and control are ready before acting on a detection.
+By default, `observe` runs OCR and any available icon detector, returns `ui_elements`, and
+sets `parse_status` to `ocr_yolo` or `ocr_only`. Each element has a `bbox` `[x1,y1,x2,y2]`
+and a `center` `[x,y]` in `0..1000` client-area coordinates, plus `text`, `label`, and
+`confidence` when available. Verify that the screen and control are ready before acting on
+a detection.
 
 With `--image-out`, the CLI saves a JPEG of the same frame and returns its absolute
 `image_path`, `image_width`, and `image_height`. Open `image_path` when inspecting the frame.
+Use `--no-analyze --image-out <path>` to save a screenshot with recognition skipped.
+In that mode `parse_status` is `skipped`.
 
 ## Workflow
 
 1. `windows list` → confirmed `hwnd`.
-2. `observe analyze` → identify the screen and one target. Check for an already-completed state before acting.
+2. `observe --hwnd <hwnd>` → identify the screen and one target. Check for an already-completed state before acting.
 3. One `action ...` → observe again → check the expected transition.
 4. Turn observed transitions into branches. Use bounded polling for known loading screens and stop on ambiguity, unexpected dialogs, or an unverified transition.
 

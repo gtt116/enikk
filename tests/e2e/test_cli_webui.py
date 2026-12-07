@@ -136,7 +136,7 @@ def find_window(home: Path) -> dict:
 
 
 def find_text(home: Path, hwnd: int, needle: str, image: Path) -> dict | None:
-    response = cli(home, "observe", "analyze", "--hwnd", hwnd, "--image-out", image)
+    response = cli(home, "observe", "--hwnd", hwnd, "--image-out", image)
     assert response["ok"], response
     assert image.is_file() and image.stat().st_size > 0
     for element in response["result"]["ui_elements"]:
@@ -253,7 +253,7 @@ def test_cli_capture_returns_frame_without_analysis(enikk_home, fixture_app, tmp
     hwnd = find_window(enikk_home)["hwnd"]
     image = tmp_path / "capture.jpeg"
 
-    response = cli(enikk_home, "observe", "capture", "--hwnd", hwnd, "--image-out", image)
+    response = cli(enikk_home, "observe", "--hwnd", hwnd, "--no-analyze", "--image-out", image)
     result = response["result"]
 
     assert result["parse_status"] == "skipped"

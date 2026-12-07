@@ -32,4 +32,5 @@ def test_mission_branches(responses, reason, actions, certainty):
     assert result["reason"] == reason
     assert result["outcome_certainty"] == certainty
     assert result["screenshot_path"] == "mission.jpeg"
+    assert call.call_args_list[0].args == ("observe", "--hwnd", "42", "--image-out", "mission.jpeg")
     assert sum(command.args[0] == "action" for command in call.call_args_list) == actions
