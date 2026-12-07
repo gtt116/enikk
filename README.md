@@ -46,6 +46,12 @@ Runs entirely on your machine. Your data, screenshots, and credentials never lea
 ## 📸 Demo
 
 <p align="center">
+  <img src="docs/images/enikk-home-page.jpg" alt="Enikk home screen with built-in agent and desktop service modes" width="1200" />
+  <br/>
+  <em>Home screen - start a task with the built-in agent, or connect Codex / Claude Code through the desktop service</em>
+</p>
+
+<p align="center">
 
 
 https://github.com/user-attachments/assets/32ca3e94-fdd5-4e8d-b3d2-19222fd437c6
