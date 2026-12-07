@@ -47,7 +47,10 @@ const translations = {
     },
     chat: {
       toggle_thinking: '切换思考过程', toggle_tool_calls: '切换工具调用',
-      welcome_title: '有什么我可以帮您的？', welcome_subtitle: '开始对话，探索无限可能',
+      agent_mode: '内置 Agent', agent_mode_description: '在这里描述任务，让 Enikk 观察窗口并执行操作。',
+      start_task: '输入任务', service_mode: '桌面服务',
+      service_mode_description: '保持 Enikk 运行，让 Codex 或 Claude Code 通过 CLI 和 Skill 操作桌面。',
+      connect_agent: '查看接入指南',
       load_more: '加载更多...', thinking: '思考中...', thought: '思考过程',
       call: '调用', step: '步骤', copy: '复制', message_placeholder: '输入消息...', args: '参数', result: '结果',
       stop: '停止', send: '发送', new_messages: '有新消息',
@@ -186,7 +189,10 @@ const translations = {
     },
     chat: {
       toggle_thinking: 'Toggle thinking', toggle_tool_calls: 'Toggle tool calls',
-      welcome_title: 'What can I help you with?', welcome_subtitle: 'Start a conversation and explore infinite possibilities',
+      agent_mode: 'Built-in agent', agent_mode_description: 'Describe a task here and Enikk will inspect the window and act on it.',
+      start_task: 'Enter a task', service_mode: 'Desktop service',
+      service_mode_description: 'Keep Enikk running so Codex or Claude Code can use the CLI and Skill to operate your desktop.',
+      connect_agent: 'Open setup guide',
       load_more: 'Load more...', thinking: 'Thinking...', thought: 'Thought',
       call: 'call', step: 'Step', copy: 'Copy', message_placeholder: 'Message Enikk', args: 'Args', result: 'Result',
       stop: 'Stop', send: 'Send', new_messages: 'New messages',

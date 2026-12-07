@@ -818,18 +818,23 @@
       <div class="flex-1 overflow-y-auto overflow-x-hidden" x-ref="msgContainer" @scroll="handleScroll">
 
     <!-- Empty state -->
-    <div x-show="activeMessages().length === 0" class="flex flex-col items-center justify-center h-full pb-24">
-      <div>
-        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-accent/10 flex items-center justify-center">
-          <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" fill="none" viewBox="0 0 24 24" class="text-accent">
-            <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.2"/>
-            <path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+    <section x-show="activeMessages().length === 0" class="mode-home" aria-labelledby="mode-home-title">
+      <div class="mode-home-content">
+        <h2 id="mode-home-title">Enikk</h2>
+        <div class="mode-home-grid">
+          <section class="mode-card">
+            <h3 x-text="t('chat.agent_mode')"></h3>
+            <p x-text="t('chat.agent_mode_description')"></p>
+            <button type="button" @click="$refs.inputRef.focus()" x-text="t('chat.start_task')"></button>
+          </section>
+          <section class="mode-card">
+            <h3 x-text="t('chat.service_mode')"></h3>
+            <p x-text="t('chat.service_mode_description')"></p>
+            <a href="https://github.com/gtt116/enikk#set-up-the-enikk-cli-skill-for-an-external-agent" target="_blank" rel="noopener noreferrer" x-text="t('chat.connect_agent')"></a>
+          </section>
         </div>
-        <h2 class="text-2xl font-semibold text-center text-gray-700" x-text="t('chat.welcome_title')"></h2>
-        <p class="text-gray-400 text-sm text-center mt-2" x-text="t('chat.welcome_subtitle')"></p>
       </div>
-    </div>
+    </section>
 
     <!-- Messages list -->
     <div x-show="activeMessages().length > 0" class="max-w-6xl mx-auto px-4 py-6 space-y-3">
