@@ -4,13 +4,15 @@
 
 # Enikk
 
-**Open-source Computer Use Agent that works for Any App (GUI or CLI) by Any Model (Vision or Text).**
+**Open-source Windows Computer Use Agent that works for Any App (GUI or CLI) by Any Model (Vision or Text).**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)]()
 
 Enikk is an AI agent that watches your screen, understands what it sees, and operates any desktop application — autonomously. It learns from experience, extracts reusable skills, and gets smarter every time you use it.
+
+Use the built-in agent from the dashboard, or keep Enikk running as a desktop service and let Codex / Claude Code operate your PC through the CLI and Skill.
 
 <p align="center">
   <img src="docs/images/enikk-ww.jpg" alt="Enikk Dashboard" width="1200" />
