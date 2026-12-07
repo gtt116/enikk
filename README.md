@@ -104,18 +104,50 @@ Join us for questions, feedback, and updates:
 
 ## 🚀 Getting Started
 
-### Download & Run
+### Download and run Enikk on Windows
 
-1. **Download** the latest release from [GitHub Releases](https://github.com/gtt116/enikk/releases)
-2. **Unblock** — Right-click the zip → Properties → Check "Unblock" → OK
-3. **Extract** the zip file (see `INSTALL.txt` in the extracted folder for details)
-4. **Run** `enikk.exe`
-5. **Open** — the dashboard opens automatically in a native window
+Choose a package from the **Assets** section of the [latest GitHub release](https://github.com/gtt116/enikk/releases/latest).
 
-That's it. No installation, no Python, no dependencies.
+#### Windows installer
+
+1. Download `Enikk-<version>-Setup.exe`.
+2. Run the downloaded installer, approve the Windows administrator prompt if shown, and follow the setup wizard. To start it from PowerShell, replace `<version>` with the downloaded version and run `Start-Process -FilePath '.\Enikk-<version>-Setup.exe' -Wait` from the download folder.
+3. Select **Launch Enikk** on the final page or open **Enikk** from the Start menu.
+
+#### Portable ZIP
+
+1. Download `enikk-v<version>.zip`.
+2. Right-click the ZIP, open **Properties**, and select **Unblock** if shown. In PowerShell, use `Unblock-File -LiteralPath '.\enikk-v<version>.zip'` with the downloaded filename.
+3. Extract the ZIP and run `enikk.exe` in the extracted folder. See `INSTALL.txt` for details.
 
 > [!IMPORTANT]
-> Windows marks downloaded files as "from the internet" which may block execution. Always unblock the zip (step 2) before extracting. If SmartScreen still appears, click "More info" → "Run anyway".
+> Unblock the ZIP before extracting it. If SmartScreen still appears for the file from GitHub Releases, click **More info** → **Run anyway**.
+
+The dashboard opens in a desktop window when Enikk starts.
+
+### Set up the Enikk CLI Skill for an external agent
+
+Run the agent and Enikk as the same Windows user in the same unlocked desktop session. Keep Enikk running while the agent uses the CLI.
+
+1. Download `enikk-skill.zip` from the same GitHub release as the Enikk package you installed.
+2. Extract the entire archive into the agent's personal skills directory. From the folder containing `enikk-skill.zip`, run the following in PowerShell. Use `.claude\skills` in place of `.agents\skills` for Claude Code.
+
+   ```powershell
+   $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
+   Expand-Archive -LiteralPath .\enikk-skill.zip -DestinationPath $skillRoot -Force
+   Test-Path (Join-Path $skillRoot 'enikk-cli\SKILL.md')
+   ```
+
+   The last command should return `True`.
+3. Run `windows list` with `enikk-cli.exe` from the same folder as `enikk.exe`. The default installer location is shown below. If you chose a different folder or used the ZIP, use that folder's full path.
+
+   ```powershell
+   & "$env:ProgramFiles\Enikk\enikk-cli.exe" windows list
+   ```
+
+4. Once the command returns `"ok": true`, give the agent the full path to `enikk-cli.exe` and ask it to “Use the `enikk-cli` skill to find the target window and inspect its screen.” The installed `SKILL.md` provides the commands for that release.
+
+If the skill is missing from the agent, start a new session after extracting it. See [Codex skill locations](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) and [Claude Code skill locations](https://code.claude.com/docs/en/skills#where-skills-live).
 
 ---
 
