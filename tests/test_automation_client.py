@@ -49,7 +49,8 @@ def test_reuse_still_checks_runtime_and_reopens_idle_socket(tmp_path, loopback):
     assert headers["X-Enikk-Version"] == __version__
     assert headers["X-Enikk-Pid"] == str(runtime["pid"])
     assert headers["X-Enikk-Session"] == "3"
-    assert 0 < float(headers["X-Enikk-Timeout"]) <= 120.5
+    # deadline - monotonic() can land one ULP above the configured budget.
+    assert 0 < float(headers["X-Enikk-Timeout"]) <= 120.5 + 1e-6
 
     poll.return_value = ([connection.sock], [], [])
     client.request("windows", "list", {})
