@@ -122,6 +122,21 @@ Choose a package from the **Assets** section of the [latest GitHub release](http
 2. Run the downloaded installer, approve the Windows administrator prompt if shown, and follow the setup wizard. To start it from PowerShell, replace `<version>` with the downloaded version and run `Start-Process -FilePath '.\Enikk-<version>-Setup.exe' -Wait` from the download folder.
 3. Select **Launch Enikk** on the final page or open **Enikk** from the Start menu.
 
+For an unattended installation or upgrade, run the installer from an administrator PowerShell session. Replace `<version>` with the downloaded version.
+
+```powershell
+$log = Join-Path $env:TEMP 'enikk-install.log'
+$setup = Start-Process -FilePath '.\Enikk-<version>-Setup.exe' `
+    -ArgumentList '/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+                  '/LANG=english', "/LOG=`"$log`"" `
+    -Wait -PassThru
+if ($setup.ExitCode -ne 0) {
+    throw "Enikk setup failed with exit code $($setup.ExitCode). See $log."
+}
+```
+
+Close Enikk before upgrading. If the installed executable is in use, silent setup exits with code `7`. Start Enikk after setup finishes when you are ready to use it.
+
 #### Portable ZIP
 
 1. Download `enikk-v<version>.zip`.
