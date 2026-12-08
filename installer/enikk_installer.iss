@@ -201,6 +201,8 @@ var
   installed: String;
 begin
   Result := True;
+  if WizardSilent() then
+    Exit;
   installed := GetInstalledVersion();
   if installed = '' then
     Exit;
@@ -215,19 +217,21 @@ end;
 
 function IsEnikkRunning(): Boolean;
 var
-  exe, tmp: String;
+  exe: String;
+  stream: TFileStream;
 begin
   exe := ExpandConstant('{app}\{#MyAppExeName}');
   Result := False;
   if not FileExists(exe) then
     Exit;
-  // A running exe holds a lock that forbids rename; if we can rename it back
-  // and forth then it is not running.
-  tmp := exe + '.lock-check';
-  if RenameFile(exe, tmp) then
-    RenameFile(tmp, exe)
-  else
+  // Windows can rename a running executable, but denies writes to its image.
+  try
+    stream := TFileStream.Create(exe, fmOpenWrite or fmShareDenyNone);
+    stream.Free;
+  except
+    Log('Could not open the Enikk executable for writing: ' + GetExceptionMessage());
     Result := True;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -237,6 +241,11 @@ begin
   Result := '';
   if not IsEnikkRunning() then
     Exit;
+  if WizardSilent() then
+  begin
+    Result := CustomMessage('StopEnikkCancelled');
+    Exit;
+  end;
   if MsgBox(CustomMessage('StopEnikkPrompt'), mbConfirmation, MB_YESNO) = IDYES then
   begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM enikk.exe', '',

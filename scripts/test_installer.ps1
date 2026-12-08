@@ -13,21 +13,36 @@ $iscc = if ($compiler) { $compiler.Source } else {
 if (-not $iscc) { throw 'ISCC.exe is required for installer tests.' }
 
 $testId = [guid]::NewGuid().ToString()
+$testExeName = "enikk-installer-test-$testId.exe"
 $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
 $fixture = Join-Path $tempRoot "enikk-installer-test-$testId"
 $testRegistrySubkey = "Software\EnikkInstallerTest-$testId"
 $testRegistryRoot = "HKCU:\$testRegistrySubkey"
 New-Item -ItemType Directory -Path $fixture | Out-Null
 
-function Build-Installer($variant) {
+function Build-Installer($variant, $version = '0.0.0') {
     $output = Join-Path $fixture $variant
-    & $iscc /Qp /DMyAppVersion=0.0.0 "/O$output" (Join-Path $fixture 'installer\enikk_installer.iss')
+    & $iscc /Qp "/DMyAppVersion=$version" "/O$output" (Join-Path $fixture 'installer\enikk_installer.iss')
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed for $variant with exit code $LASTEXITCODE." }
 }
 
-function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode, [switch]$DriverAlreadyInstalled) {
-    $setup = Join-Path $fixture "$variant\Enikk-0.0.0-Setup.exe"
+function Invoke-TestSetup($setup, $setupArgs, $expectedExit = 0) {
+    $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -WindowStyle Hidden -PassThru
+    if (-not $process.WaitForExit(30000)) {
+        $process.Kill($true)
+        $process.WaitForExit()
+        throw 'Silent setup did not exit within 30 seconds.'
+    }
+    if ($process.ExitCode -ne $expectedExit) {
+        throw "Setup returned $($process.ExitCode), expected $expectedExit."
+    }
+}
+
+function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode, [switch]$DriverAlreadyInstalled, [switch]$Upgrade) {
+    $version = if ($Upgrade) { '0.0.1' } else { '0.0.0' }
+    $setup = Join-Path $fixture "$variant\Enikk-$version-Setup.exe"
     $destination = Join-Path $fixture "installed-$scenario"
+    $exe = Join-Path $destination $testExeName
     $uninstaller = Join-Path $destination 'unins000.exe'
     $log = Join-Path $fixture "$scenario.log"
     $args = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS',
@@ -35,15 +50,29 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
     if ($driverSelected) { $args += '/TASKS=interception' }
     $env:ENIKK_TEST_DRIVER_EXIT_CODE = $driverExitCode
     try {
-        $process = Start-Process -FilePath $setup -ArgumentList $args -WindowStyle Hidden -Wait -PassThru
-        if ($process.ExitCode -ne 0) {
-            throw "Setup returned $($process.ExitCode), expected 0."
+        if ($Upgrade) {
+            Invoke-TestSetup (Join-Path $fixture 'base\Enikk-0.0.0-Setup.exe') $args
+            $running = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+            try {
+                Invoke-TestSetup $setup $args 7
+                if ($running.HasExited -or -not (Select-String -LiteralPath $log -SimpleMatch 'Enikk is still running' -Quiet)) {
+                    throw 'Silent setup must report the running instance and leave it running.'
+                }
+            } finally {
+                if (-not $running.HasExited) { $running.Kill() }
+                $running.WaitForExit()
+            }
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $destination 'enikk.exe'))) {
+        Invoke-TestSetup $setup $args
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
             throw 'Enikk application was not installed.'
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $destination 'enikk-cli.exe') -PathType Leaf)) {
+        $cli = Join-Path $destination 'enikk-cli.exe'
+        if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
             throw 'Enikk console client was not installed.'
+        }
+        if ($Upgrade -and (Get-Content -LiteralPath $cli -Raw).Trim() -cne 'Upgraded CLI fixture') {
+            throw 'Silent upgrade did not install the new payload.'
         }
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
             throw 'Enikk uninstaller was not installed.'
@@ -84,7 +113,7 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
     } finally {
         if (Test-Path -LiteralPath $uninstaller) {
             $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -WindowStyle Hidden -Wait -PassThru
-            if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $destination 'enikk.exe'))) {
+            if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)) {
                 throw "Uninstall failed for $scenario."
             }
         }
@@ -104,15 +133,29 @@ try {
     $source = Get-Content -LiteralPath "$repo\installer\enikk_installer.iss" -Raw
     $source.Replace('C5C5100B-32E9-4826-B744-A0B60A4A60F4', $testId).
         Replace('#define MyAppName "Enikk"', '#define MyAppName "Enikk Installer Test"').
+        Replace('enikk.exe', $testExeName).
         Replace('RegQueryMultiStringValue(HKLM, ClassKey', 'RegQueryMultiStringValue(HKCU, ClassKey').
         Replace("RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\", "RegKeyExists(HKCU, '$testRegistrySubkey\Services\").
         Replace("'SYSTEM\CurrentControlSet\Control\Class\'", "'$testRegistrySubkey\Class\'").
         Replace('{sys}\drivers\', '{src}\existing-drivers\') |
         Set-Content -LiteralPath "$fixture\installer\enikk_installer.iss" -Encoding utf8BOM
-    Set-Content -LiteralPath "$fixture\dist\enikk\enikk.exe" -Value 'App fixture'
+    $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    @'
+using System.Threading;
+
+static class EnikkFixture {
+    static void Main() {
+        new ManualResetEvent(false).WaitOne();
+    }
+}
+'@ | Set-Content -LiteralPath "$fixture\enikk-fixture.cs"
+    & $csc /nologo /target:winexe "/out:$fixture\dist\enikk\$testExeName" "$fixture\enikk-fixture.cs"
+    if ($LASTEXITCODE -ne 0) { throw "Building the Enikk test program failed with exit code $LASTEXITCODE." }
     Set-Content -LiteralPath "$fixture\dist\enikk\enikk-cli.exe" -Value 'CLI fixture'
     Set-Content -LiteralPath "$fixture\dist\enikk\_internal\fixture.txt" -Value 'App payload fixture'
     Build-Installer 'base'
+    Set-Content -LiteralPath "$fixture\dist\enikk\enikk-cli.exe" -Value 'Upgraded CLI fixture'
+    Build-Installer 'upgrade' '0.0.1'
 
     $driver = Join-Path $fixture 'tools\Interception\Interception'
     foreach ($relative in @('command line installer', 'library\x64', 'licenses\non-commercial-usage')) {
@@ -135,13 +178,13 @@ static class DriverInstaller {
     }
 }
 '@ | Set-Content -LiteralPath "$fixture\driver-installer.cs"
-    $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     & $csc /nologo "/out:$driver\command line installer\install-interception.exe" "$fixture\driver-installer.cs"
     if ($LASTEXITCODE -ne 0) { throw "Building the driver test program failed with exit code $LASTEXITCODE." }
     Build-Installer 'with-driver'
 
     if (-not $CompileOnly) {
         Test-Installation 'base' 'without-driver-assets' $false 0
+        Test-Installation 'upgrade' 'silent-upgrade' $false 0 -Upgrade
         Test-Installation 'with-driver' 'default-selection' $false 0
         Test-Installation 'with-driver' 'driver-success' $true 0
         Test-Installation 'with-driver' 'driver-failure' $true 1
