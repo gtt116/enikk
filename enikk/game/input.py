@@ -77,6 +77,13 @@ class InputService:
         else:
             self.mouse.release(Button.left)
 
+    def _position_for_click(self, x: int, y: int, *, clicks_sent: int) -> None:
+        self.mouse.position = (x, y)
+        if self.mouse.position != (x, y):
+            if clicks_sent:
+                raise OSError("Could not reach the requested point between clicks.")
+            raise InputNotSent("Could not reach the requested click point.")
+
     def click_screen(self, x: int, y: int, clicks: int = 1, *,
                      guard: Callable[[], None] | None = None) -> dict:
         """Click at absolute screen coordinates with human-like movement and timing."""
@@ -88,7 +95,7 @@ class InputService:
             time.sleep(random.uniform(0.05, 0.15))
             if guard is not None:
                 guard()
-                self.mouse.position = (x, y)
+                self._position_for_click(x, y, clicks_sent=i)
             try:
                 self._left_button(down=True, checked=guard is not None)
                 hold(random.uniform(0.04, 0.10), guard)
@@ -214,7 +221,7 @@ class InputService:
                         raise InputNotSent("Target window lost focus before mouse press.")
                     if guard is not None:
                         guard()
-                        self.mouse.position = (screen_x, screen_y)
+                        self._position_for_click(screen_x, screen_y, clicks_sent=index)
                     try:
                         self._left_button(down=True, checked=guard is not None)
                         hold(duration_ms / 1000, guard)

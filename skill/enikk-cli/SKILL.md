@@ -7,8 +7,27 @@ description: Use the Enikk CLI to find a Windows window, read its screen, and se
 
 Run Enikk in the same unlocked interactive Windows session as the CLI.
 
-Run `enikk-cli.exe <command>`. Use the full path to `enikk-cli.exe` beside `enikk.exe` if it
-is outside your `PATH`. Put `--home-dir <path>` before the command for a custom data directory.
+## Find the CLI
+
+Use `enikk-cli.exe` from the same installation as the running `enikk.exe`. To find that folder,
+check the running process in PowerShell.
+
+```powershell
+Get-Process -Name enikk -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique
+```
+
+Look for `enikk-cli.exe` beside the reported `enikk.exe`. For a custom install or an extracted
+release ZIP, check the selected folder. `Get-Command enikk-cli.exe -CommandType Application`
+can also locate a copy on your `PATH`. Verify that it belongs to the running installation.
+If the file is missing, get the matching Windows installer or release ZIP, which includes both executables.
+
+Run `windows list` using the full path you found. The default installer location is shown below.
+
+```powershell
+& "$env:ProgramFiles\Enikk\enikk-cli.exe" windows list
+```
+
+If Enikk was started with `--home-dir <path>`, pass the same option before the CLI command.
 
 Each command prints one JSON object and exits 0 on success. Check `ok` before using `result`.
 Diagnostics go to stderr. Use `--help` for command arguments.
@@ -46,6 +65,10 @@ exists. Rediscover it after a restart or reconnect.
 `observe` returns `hwnd`, `timestamp`, `width`, `height`, `geometry`, and `parse_status`.
 `width` and `height` describe the original client area.
 
+Enikk attempts to restore the window and bring it to the foreground before capturing.
+If `CAPTURE_FAILED` says `The target window must have a foreground client area.`, restore
+the window from its taskbar or tray icon and confirm the visible target before observing again.
+
 By default, `observe` runs OCR and any available icon detector, returns `ui_elements`, and
 sets `parse_status` to `ocr_yolo` or `ocr_only`. Each element has a `bbox` `[x1,y1,x2,y2]`
 and a `center` `[x,y]` in `0..1000` client-area coordinates, plus `text`, `label`, and
@@ -53,9 +76,9 @@ and a `center` `[x,y]` in `0..1000` client-area coordinates, plus `text`, `label
 a detection.
 
 With `--image-out`, the CLI saves a JPEG of the same frame and returns its absolute
-`image_path`, `image_width`, and `image_height`. Open `image_path` when inspecting the frame.
-Use `--no-analyze --image-out <path>` to save a screenshot with recognition skipped.
-In that mode `parse_status` is `skipped`.
+`image_path` and the JPEG's `image_width` and `image_height`. Open `image_path` when inspecting
+the frame. For frequent visual checks, use `--no-analyze --image-out <path>` and run analysis
+when you need text or icon detections. Capture-only frames have `parse_status: skipped`.
 
 ## Workflow
 
@@ -76,6 +99,13 @@ frame may be insufficient to verify a non-idempotent action. Never retry the inp
 Error codes include `INVALID_ARGUMENT`, `ENIKK_UNAVAILABLE`, `VERSION_MISMATCH`, `AUTH_FAILED`,
 `SESSION_UNAVAILABLE`, `WINDOW_INVALID`, `CAPTURE_FAILED`, `ANALYSIS_FAILED`,
 `IMAGE_WRITE_FAILED`, `ACTION_FAILED`, and `ACTION_UNCERTAIN`.
+
+If a 3D scene locks the pointer, coordinate-based actions may fail with
+`Could not move to the requested point`, `Could not reach the requested click point.`, or
+`Could not reach the requested swipe start.` Some applications may also ignore injected input
+after Windows accepts it. Use an available keyboard interaction or a menu with an unlocked
+cursor and observe the result. Stop if the required step depends on pointer input that the
+application is ignoring.
 
 Spending actions need explicit authorization plus a game-specific verification rule.
 Validate agent-written branches live before scheduling them. Report the last confirmed
