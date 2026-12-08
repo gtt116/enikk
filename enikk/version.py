@@ -18,7 +18,7 @@ __description__ = "Enikk: Open-source Computer Use Agent for Any App and Any Mod
 
 # Used when git metadata is unavailable (e.g. an installed package without a
 # repository checkout). Bump this before cutting a release tag.
-_FALLBACK_VERSION = "0.12.0"
+_FALLBACK_VERSION = "0.17.0"
 
 _ABBREV = 7
 

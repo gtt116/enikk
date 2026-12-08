@@ -1,4 +1,6 @@
 """Tests for git-tag based version resolution."""
+import re
+
 from enikk import version as version_mod
 from enikk.version import format_describe
 
@@ -35,3 +37,10 @@ class TestResolveVersion:
         # The stamp only applies to frozen builds so source checkouts always
         # report their live git version.
         assert version_mod._stamped_version() is None
+
+
+class TestFallbackVersion:
+    def test_fallback_is_a_bare_release_version(self):
+        # The updater compares this against release tags, so it must not carry
+        # a PEP 440 local segment such as "+3.gabc1234".
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version_mod._FALLBACK_VERSION)
