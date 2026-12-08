@@ -182,6 +182,59 @@ def test_action_reports_uncertain_after_partial_input(service):
     assert exc.value.code == "ACTION_UNCERTAIN"
 
 
+@pytest.mark.parametrize("duration_ms", [None, 50])
+@pytest.mark.parametrize(("clicks_before_clamp", "expected_code"), [
+    (0, "ACTION_FAILED"),
+    (1, "ACTION_UNCERTAIN"),
+    (2, None),
+])
+def test_click_checks_actual_cursor_position_before_each_press(
+    service, monkeypatch, duration_ms, clicks_before_clamp, expected_code,
+):
+    point = (25, 21)  # Center of the service fixture's client region.
+
+    class Cursor:
+        def __init__(self):
+            self.actual_position = point
+            self.moves = 0
+
+        @property
+        def position(self):
+            return self.actual_position
+
+        @position.setter
+        def position(self, target):
+            # The initial move check passes. Windows then clamps repositioning.
+            self.moves += 1
+            self.actual_position = target if self.moves <= clicks_before_clamp else (5, 6)
+
+    controller = service.controller
+    inputs = input_module.InputService.__new__(input_module.InputService)
+    inputs.window = controller.window
+    inputs.mouse = Cursor()
+    controller.input = inputs
+    button = Mock()
+    monkeypatch.setattr(inputs, "_left_button", button)
+    monkeypatch.setattr(input_module.time, "sleep", Mock())
+    monkeypatch.setattr(input_module, "hold", Mock())
+    app = FastAPI()
+    app.include_router(automation.create_automation_router(service, TOKEN), prefix="/api")
+    client = TestClient(app)
+
+    response = client.post("/api/action/click", headers=headers(), json={
+        "hwnd": 42, "x": 500, "y": 500, "clicks": 2, "duration_ms": duration_ms,
+    })
+
+    events = [call.kwargs for call in button.call_args_list]
+    assert events == [{"down": True, "checked": True}, {"down": False, "checked": True}] * clicks_before_clamp
+    if expected_code is None:
+        assert response.status_code == 200
+        assert response.json() == {"ok": True, "result": {"hwnd": 42, "action": "click"}}
+    else:
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == expected_code
+
+
 def test_action_reports_failed_when_the_move_never_reaches_the_target(service):
     from enikk.game.input_errors import InputNotSent
 
@@ -366,7 +419,7 @@ def test_cli_maps_each_command_to_a_typed_public_endpoint(service, monkeypatch, 
     ("/action/scroll", {"hwnd": 42, "x": 0, "y": 0, "clicks": 0}),
     ("/action/hotkey", {"hwnd": 42, "keys": ["enter"]}),
     ("/action/type-text", {"hwnd": 42, "text": "secret\u0000value"}),
-    ("/observe/analyze", {"hwnd": 42, "argv": ["unsupported"]}),
+    ("/observe/analyze", {"hwnd": 42, "include_image": True, "image_path": "shot.jpeg"}),
 ])
 def test_public_api_validation_returns_stable_errors_without_injecting(service, monkeypatch, endpoint, body):
     app = FastAPI()
@@ -382,18 +435,42 @@ def test_public_api_validation_returns_stable_errors_without_injecting(service, 
     executed.assert_not_called()
 
 
-def test_server_registers_router_and_capture_returns_same_frame(service):
+@pytest.mark.parametrize("can_activate", [False, True])
+def test_capture_attempts_activation_and_requires_a_foreground_client_area(service, monkeypatch, can_activate):
     from enikk.server import create_app
 
+    controller = service.controller
+    foreground = Mock(return_value=17)
+    monkeypatch.setattr(automation.win32gui, "GetForegroundWindow", foreground)
+
+    def activate(hwnd):
+        if can_activate:
+            foreground.return_value = hwnd
+        return can_activate
+
+    controller.window.force_foreground.side_effect = activate
     app = create_app(Mock(), automation=service, automation_token=TOKEN)
     client = TestClient(app)
     response = client.post("/api/observe/capture", json={"hwnd": 42}, headers=headers())
+    controller.window.force_foreground.assert_called_once_with(42)
+    controller.ui_parser.parse.assert_not_called()
+
+    if not can_activate:
+        assert response.status_code == 400
+        assert response.json()["error"] == {
+            "code": "CAPTURE_FAILED", "message": "The target window must have a foreground client area.",
+        }
+        controller.capture.capture.assert_not_called()
+        return
+
     assert response.status_code == 200
     result = response.json()["result"]
     image = cv2.imdecode(np.frombuffer(base64.b64decode(result["jpeg"]), dtype=np.uint8), cv2.IMREAD_COLOR)
+    assert (result["width"], result["height"]) == (40, 30)
+    assert (result["image_width"], result["image_height"]) == (20, 15)
+    assert image.shape == (15, 20, 3)
     assert (image == 127).all()
     assert result["parse_status"] == "skipped"
-    service.controller.ui_parser.parse.assert_not_called()
 
 def test_resolve_integrations_matrix():
     import enikk.__main__ as enikk_main
