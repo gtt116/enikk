@@ -43,7 +43,8 @@ try {
         Microsoft.PowerShell.Utility\Invoke-RestMethod -Uri $Uri -TimeoutSec $TimeoutSec
     }
 
-    irm -TimeoutSec 120 "$baseUrl/install.ps1" | iex
+    $summary = @(irm -TimeoutSec 120 "$baseUrl/install.ps1" | iex)
+    $summary | Write-Host
 
     $installed = Get-ItemProperty -LiteralPath $uninstallKey
     if ($installed.DisplayVersion -ne $version) {
@@ -53,6 +54,10 @@ try {
         throw 'The one-click installer did not install enikk.exe.'
     }
     $cli = Join-Path $installed.InstallLocation 'enikk-cli.exe'
+    if ($summary -notcontains "Enikk $version installed to $($installed.InstallLocation)" -or
+        $summary -notcontains "Enikk CLI: $cli") {
+        throw 'The installation output did not report the actual install directory and CLI path.'
+    }
     $help = & $cli --help | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or -not $help.ok -or $help.result.help -notlike 'usage:*') {
         throw 'The installed enikk-cli.exe failed its help check.'

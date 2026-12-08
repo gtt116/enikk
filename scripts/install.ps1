@@ -33,7 +33,25 @@
             if (Test-Path -LiteralPath $logPath) { Get-Content -LiteralPath $logPath -Tail 30 | Write-Host }
             throw "Enikk installer exited with code $($setup.ExitCode)."
         }
-        Write-Host 'Enikk installation completed.'
+
+        $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+        try {
+            $installed = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C5C5100B-32E9-4826-B744-A0B60A4A60F4}_is1')
+            if (-not $installed) { throw 'Enikk installation details were not found in the registry.' }
+            try {
+                $installDir = $installed.GetValue('InstallLocation')
+                $version = $installed.GetValue('DisplayVersion')
+            } finally {
+                $installed.Dispose()
+            }
+        } finally {
+            $registry.Dispose()
+        }
+        if (-not $installDir -or -not $version) { throw 'Enikk installation details are incomplete.' }
+        $cli = Join-Path $installDir 'enikk-cli.exe'
+        if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw "The installed CLI was not found at $cli." }
+        Write-Output "Enikk $version installed to $installDir"
+        Write-Output "Enikk CLI: $cli"
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls
         Remove-Item -LiteralPath $setupPath, $logPath -Force -ErrorAction SilentlyContinue
