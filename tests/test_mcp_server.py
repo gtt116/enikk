@@ -2,46 +2,14 @@
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
-import sys
 from unittest.mock import Mock
 
-from mcp import Client, MCPError, StdioServerParameters
-from mcp.types import INVALID_PARAMS, ImageContent, TextContent
+from mcp import Client
+from mcp.types import ImageContent, TextContent
 import pytest
 
 from enikk.automation_client import AutomationClient
 from enikk.mcp_server import create_server
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-async def test_stdio_tools_with_daemon_unavailable(tmp_path, mode):
-    packaged = os.getenv("ENIKK_MCP_EXE")
-    command = str(Path(packaged).resolve()) if packaged else sys.executable
-    args = [] if packaged else ["-m", "enikk"]
-    process = StdioServerParameters(command=command, args=[*args, "--home-dir", str(tmp_path), "mcp"])
-    async with Client(process, mode=mode, read_timeout_seconds=15) as client:
-        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-        assert tools.keys() == {
-            "windows_list", "observe", "click", "move", "scroll", "swipe", "press_key", "hotkey", "type_text",
-        }
-        assert tools["click"].input_schema["properties"]["x"]["maximum"] == 1000
-        assert tools["observe"].input_schema["properties"]["include_image"]["default"] is True
-        assert tools["windows_list"].annotations and tools["windows_list"].annotations.read_only_hint
-        assert tools["observe"].annotations and not tools["observe"].annotations.read_only_hint
-
-        result = await client.call_tool("windows_list")
-        assert result.is_error
-        assert result.structured_content is not None
-        assert result.structured_content["error"]["code"] == "ENIKK_UNAVAILABLE"
-        assert isinstance(result.content[0], TextContent)
-        assert json.loads(result.content[0].text) == result.structured_content
-
-        with pytest.raises(MCPError) as error:
-            await client.call_tool("missing")
-        assert error.value.code == INVALID_PARAMS
 
 
 @pytest.mark.asyncio

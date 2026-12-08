@@ -6,8 +6,6 @@ import ctypes
 from urllib.parse import parse_qs, urlsplit
 import json
 import os
-import subprocess
-import sys
 from contextlib import contextmanager
 from threading import Lock
 from time import monotonic
@@ -97,22 +95,6 @@ def test_discovery_rejects_stale_pid(tmp_path):
     path.write_text(json.dumps(runtime))
     with pytest.raises(AutomationError, match="private automation runtime"):
         discover(path)
-
-
-@pytest.mark.parametrize(("args", "code"), [
-    (["action", "scroll", "--hwnd", "42", "--x", "0", "--y", "0", "--clicks", "0"], "INVALID_ARGUMENT"),
-    (["action", "swipe", "--hwnd", "42", "--x1", "0", "--y1", "0", "--x2", "1", "--y2", "1",
-      "--speed", "nan"], "INVALID_ARGUMENT"),
-    (["action", "hotkey", "--hwnd", "42", "--key", "enter"], "INVALID_ARGUMENT"),
-    (["observe", "--hwnd", "42", "--no-analyze"], "INVALID_ARGUMENT"),
-    (["windows", "list"], "ENIKK_UNAVAILABLE"),
-])
-def test_entry_returns_one_json_error(args, code, tmp_path):
-    result = subprocess.run([sys.executable, "-m", "enikk", "--home-dir", str(tmp_path), *args],
-                            capture_output=True, text=True, check=False, timeout=15)
-    assert result.returncode != 0
-    assert len(result.stdout.splitlines()) == 1
-    assert json.loads(result.stdout)["error"]["code"] == code
 
 
 def test_endpoint_checks_auth_version_and_session_before_input(service):

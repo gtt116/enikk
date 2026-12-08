@@ -1,53 +1,21 @@
 param([switch]$SkipDesktop)
 
 $ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $false
 $repo = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $repo 'dist\enikk'
 $cli = Join-Path $dist 'enikk-cli.exe'
 $python = Join-Path $repo '.venv\Scripts\python.exe'
 
-$helpResponse = & $cli --help | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $helpResponse.ok) {
-    throw 'Packaged CLI help failed.'
-}
-
-$missingHome = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-$missingResponse = & $cli --home-dir $missingHome windows list | ConvertFrom-Json
-if ($LASTEXITCODE -ne 1 -or $missingResponse.error.code -ne 'ENIKK_UNAVAILABLE') {
-    throw 'Packaged CLI did not report the missing runtime.'
-}
-
-@'
-import json
-import subprocess
-import sys
-from pathlib import Path
-from tempfile import TemporaryDirectory
-
-from enikk.automation_runtime import publish
-
-with TemporaryDirectory() as home:
-    publish(Path(home) / "automation-runtime.json", 1, "a" * 64, "cli-smoke-fixture")
-    run = subprocess.run([sys.argv[1], "--home-dir", home, "windows", "list"],
-                         capture_output=True, timeout=15)
-    assert run.returncode == 1 and json.loads(run.stdout)["error"]["code"] == "VERSION_MISMATCH"
-'@ | & $python - $cli
-if ($LASTEXITCODE -ne 0) {
-    throw 'Packaged CLI could not discover the protected runtime.'
-}
-Write-Host 'Packaged CLI smoke tests passed.'
-
-$previousMcpExe = $env:ENIKK_MCP_EXE
+$previousCli = $env:ENIKK_CLI
 try {
-    $env:ENIKK_MCP_EXE = $cli
-    $mcpTests = Join-Path $repo 'tests\test_mcp_server.py'
-    & $python -m pytest $mcpTests -k test_stdio_tools_with_daemon_unavailable -q
+    $env:ENIKK_CLI = $cli
+    $clientTests = Join-Path $repo 'tests\test_cli_smoke.py'
+    & $python -m pytest $clientTests -q -o log_cli=false
     if ($LASTEXITCODE -ne 0) {
-        throw 'Packaged MCP server failed its stdio smoke test.'
+        throw 'Packaged client smoke tests failed.'
     }
 } finally {
-    $env:ENIKK_MCP_EXE = $previousMcpExe
+    $env:ENIKK_CLI = $previousCli
 }
 
 if ($SkipDesktop) {
