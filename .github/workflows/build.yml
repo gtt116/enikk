@@ -90,6 +90,11 @@ jobs:
         if ($LASTEXITCODE -ne 0) {
           throw "Packaged CLI could not discover the protected runtime."
         }
+        $env:ENIKK_MCP_EXE = (Resolve-Path -LiteralPath $cli).Path
+        .\.venv\Scripts\python.exe -m pytest tests/test_mcp_server.py -k test_stdio_tools_with_daemon_unavailable -q
+        if ($LASTEXITCODE -ne 0) {
+          throw "Packaged MCP server failed its stdio smoke test."
+        }
         $exePath = "dist\enikk\enikk.exe"
         $crashLog = "dist\enikk\enikk_crash.log"
         $errorLog = "dist\enikk\enikk_error.log"

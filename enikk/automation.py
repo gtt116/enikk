@@ -8,7 +8,7 @@ import os
 from datetime import datetime, timezone
 from threading import Event
 from time import monotonic
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated
 
 import cv2
 import pyautogui
@@ -18,10 +18,14 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .automation_runtime import AutomationError, require_interactive_desktop
+from .automation_schema import (
+    CaptureRequest, ClickRequest, HotkeyRequest, KeyRequest, ObservationRequest,
+    PointRequest, ScrollRequest, SwipeRequest, TextRequest, WindowFilters,
+)
 from .cli import InvalidArgument
 from .game.input_errors import InputNotSent
 from .game.interception import InterceptionUnavailable
@@ -30,92 +34,6 @@ from .version import __version__
 
 if TYPE_CHECKING:
     from .controller import AppController
-
-Hwnd = Annotated[int, Field(ge=1, le=2**64 - 1, strict=True)]
-Coord = Annotated[int, Field(ge=0, le=1000)]
-HoldMs = Annotated[int, Field(ge=1, le=60000)]
-
-
-class _Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class WindowFilters(_Request):
-    title: str = ""
-    exe: str = ""
-
-
-class CaptureRequest(_Request):
-    hwnd: Hwnd
-    include_image: bool = True
-
-
-class ObservationRequest(_Request):
-    hwnd: Hwnd
-    include_image: bool = False
-
-
-class ClickRequest(_Request):
-    hwnd: Hwnd
-    x: Coord
-    y: Coord
-    backend: Literal["pynput", "interception"] = "pynput"
-    clicks: int = Field(default=1, ge=1)
-    duration_ms: HoldMs | None = None
-
-
-class PointRequest(_Request):
-    hwnd: Hwnd
-    x: Coord
-    y: Coord
-
-
-class ScrollRequest(_Request):
-    hwnd: Hwnd
-    x: Coord
-    y: Coord
-    clicks: int = Field(ge=-100, le=100)
-    direction: Literal["vertical", "horizontal"] = "vertical"
-
-    @field_validator("clicks")
-    @classmethod
-    def _nonzero(cls, value: int) -> int:
-        if value == 0:
-            raise ValueError("Scroll count must be nonzero.")
-        return value
-
-
-class SwipeRequest(_Request):
-    hwnd: Hwnd
-    x1: Coord
-    y1: Coord
-    x2: Coord
-    y2: Coord
-    speed: float = Field(default=1.0, ge=0.1, le=10, allow_inf_nan=False)
-
-
-class KeyRequest(_Request):
-    hwnd: Hwnd
-    key: str = Field(min_length=1)
-    duration_ms: HoldMs = 200
-
-
-class HotkeyRequest(_Request):
-    hwnd: Hwnd
-    keys: list[str] = Field(min_length=2)
-
-
-class TextRequest(_Request):
-    hwnd: Hwnd
-    text: str
-
-    @field_validator("text")
-    @classmethod
-    def _safe_text(cls, value: str) -> str:
-        if not value or "\x00" in value:
-            raise ValueError("Text must be nonempty and contain no NUL.")
-        return value
-
 
 def _point(region: Region, x: int, y: int) -> tuple[int, int]:
     return (region.left + min(region.width - 1, x * region.width // 1000),

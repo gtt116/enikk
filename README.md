@@ -174,6 +174,25 @@ If the skill is missing from the agent, start a new session after extracting it.
 
 ---
 
+### Connect a local MCP host
+
+Start Enikk in the interactive Windows session where your MCP host runs. Configure the host to launch the same installation's `enikk-cli.exe` with the `mcp` argument. For hosts that use an `mcpServers` configuration object, add this entry and adjust the executable path to your installation.
+
+```json
+{
+  "mcpServers": {
+    "enikk": {
+      "command": "C:\\Program Files\\Enikk\\enikk-cli.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+From source, use the project Python executable with `-m enikk mcp`. For a custom Enikk home, pass `--home-dir <path>` before `mcp`.
+
+Call `windows_list` to find a window, then `observe` to get a JPEG and OCR/YOLO detections from the same frame. Use `analyze=false` for a screenshot only or `include_image=false` for detections only. After an uncertain input result, observe the target before issuing another action. [MCP design](spec/enikk-mcp.md)
+
 ## 🎮 Supported Applications
 
 Enikk can control **any Windows desktop application**:
