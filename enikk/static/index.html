@@ -705,14 +705,6 @@
               <div class="text-sm text-gray-700 font-medium truncate">Enikk</div>
               <div class="text-[10px] text-gray-300 leading-tight select-none" x-text="appVersion"
                    @click="debugClicks++; clearTimeout(_debugTimer); _debugTimer = setTimeout(() => debugClicks=0, 3000); if(debugClicks>=5){switchToDebug(); debugClicks=0}"></div>
-              <div class="flex items-center gap-1.5 mt-0.5"
-                   :title="serviceStatus.enabled ? t('sidebar.service_ready_tip') : t('sidebar.service_off_tip')">
-                <span class="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                      :class="serviceStatus.enabled ? 'bg-green-500' : 'bg-gray-500'"></span>
-                <span class="text-[10px] leading-none"
-                      :class="serviceStatus.enabled ? 'text-green-600' : 'text-gray-400'"
-                      x-text="serviceStatus.enabled ? t('sidebar.service_ready') : t('sidebar.service_off')"></span>
-              </div>
             </div>
           </div>
         </div>
@@ -1610,7 +1602,20 @@
 </div><!-- End Main Layout Container -->
 
 <!-- Status Bar (full width) -->
-<div class="h-6 bg-gray-50 border-t border-border flex items-center px-3 text-xs text-gray-600 gap-4 flex-shrink-0">
+<div class="h-6 bg-gray-50 border-t border-border flex items-center px-3 text-xs text-gray-600 gap-4 flex-shrink-0" data-testid="status-bar">
+  <!-- Service API Status -->
+  <div class="flex items-center gap-1.5 cursor-pointer relative"
+       data-testid="status-service"
+       @mouseenter="serviceTooltip = true" @mouseleave="serviceTooltip = false">
+    <div class="w-2 h-2 rounded-full" data-testid="status-service-dot"
+         :class="serviceStatus.enabled ? 'bg-green-500' : 'bg-gray-500'"></div>
+    <span data-testid="status-service-label" x-text="t('status.api')"></span>
+    <div x-show="serviceTooltip" class="absolute bottom-full left-0 mb-2 px-3 py-2 bg-gray-800 text-white text-xs rounded shadow-lg z-50 whitespace-nowrap">
+      <div x-text="serviceStatus.enabled ? t('status.service_ready_tip') : t('status.service_off_tip')"></div>
+      <div class="absolute top-full left-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+    </div>
+  </div>
+
   <!-- Icon Finder Status -->
   <div class="flex items-center gap-1.5 cursor-pointer relative" @click="iconFinderTooltip = !iconFinderTooltip">
     <div class="w-2 h-2 rounded-full" :class="systemStatus.icon_finder?.available ? 'bg-green-500' : 'bg-red-500'"></div>

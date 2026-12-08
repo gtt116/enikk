@@ -52,6 +52,7 @@ function chatApp() {
     ocrTooltip: false,
     imTooltip: false,
     cronTooltip: false,
+    serviceTooltip: false,
     apps: [],
     showAppEditor: false,
     appEditor: { editing: false, name: '', app_path: '', launcher_path: '', launch_timeout: 120 },
