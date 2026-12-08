@@ -12,6 +12,7 @@ injected, so the suite is opt-in and needs an unlocked interactive desktop:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -19,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+from mcp import Client, StdioServerParameters
+from mcp.types import ImageContent
 import pytest
 
 APP = Path(__file__).with_name("stub_app.py")
@@ -160,6 +163,41 @@ def test_cli_clicks_the_webui_and_verifies_the_result(enikk_home, fixture_app, t
 
     # The same state must be visible through capture + OCR.
     wait_for(lambda: find_text(enikk_home, hwnd, "complete", tmp_path / "after.jpeg"))
+
+
+@pytest.mark.asyncio
+async def test_mcp_clicks_the_webui_and_verifies_the_result(enikk_home, fixture_app):
+    command, *base_args = cli_command()
+    process = StdioServerParameters(command=command, args=[*base_args, "--home-dir", str(enikk_home), "mcp"])
+    async with Client(process, read_timeout_seconds=120) as client:
+        listing = await client.call_tool("windows_list", {"title": TITLE})
+        assert not listing.is_error and listing.structured_content is not None
+        windows = listing.structured_content["result"]["windows"]
+        assert len(windows) == 1
+        hwnd = windows[0]["hwnd"]
+
+        observation = await client.call_tool("observe", {"hwnd": hwnd})
+        assert not observation.is_error and observation.structured_content is not None
+        assert any(isinstance(item, ImageContent) and item.mime_type == "image/jpeg"
+                   for item in observation.content)
+        elements = observation.structured_content["result"]["ui_elements"]
+        (target,) = [item for item in elements if "start" in (item.get("text") or "").casefold()]
+        x, y = target["center"]
+
+        click = await client.call_tool("click", {"hwnd": hwnd, "x": x, "y": y})
+        assert not click.is_error and click.structured_content is not None
+        assert click.structured_content["result"] == {"hwnd": hwnd, "action": "click"}
+        await asyncio.to_thread(wait_for, lambda: read_state(fixture_app)["clicks"] == 1)
+
+        async with asyncio.timeout(20):
+            while True:
+                observed = await client.call_tool("observe", {"hwnd": hwnd, "include_image": False})
+                assert not observed.is_error and observed.structured_content is not None
+                assert all(not isinstance(item, ImageContent) for item in observed.content)
+                elements = observed.structured_content["result"]["ui_elements"]
+                if any("complete" in (item.get("text") or "").casefold() for item in elements):
+                    break
+                await asyncio.sleep(0.2)
 
 
 def focus_note(home: Path, hwnd: int, state_path: Path) -> None:

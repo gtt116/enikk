@@ -186,6 +186,17 @@ def main() -> int:
         return emit({"ok": True, "result": {"help": str(exc)}})
     except InvalidArgument as exc:
         return emit(error("INVALID_ARGUMENT", str(exc)))
+    if args.group == "mcp":
+        try:
+            from .mcp_server import serve
+
+            asyncio.run(serve(args.home_dir))
+        except KeyboardInterrupt:
+            return 130
+        except Exception:
+            print("Enikk MCP server stopped unexpectedly.", file=sys.stderr)
+            return 1
+        return 0
     if args.group is not None:
         return run(args)
     _desktop_main(args.home_dir, args.start_minimized, service_only=args.service_only)

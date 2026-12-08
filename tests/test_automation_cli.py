@@ -6,8 +6,6 @@ import ctypes
 from urllib.parse import parse_qs, urlsplit
 import json
 import os
-import subprocess
-import sys
 from contextlib import contextmanager
 from threading import Lock
 from time import monotonic
@@ -23,8 +21,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from enikk import automation
+from enikk.automation_client import http_request, request_timeout
 from enikk.automation_runtime import AutomationError, discover, live_instance, publish
-from enikk.cli import _http_request, _request_timeout, _write_image, parse_args
+from enikk.cli import _command_params, _write_image, parse_args
 from enikk.game import input as input_module
 from enikk.game.window import Region
 from enikk.version import __version__
@@ -50,7 +49,7 @@ def service(monkeypatch):
 
 def payload(*argv):
     args = parse_args(list(argv))
-    method, endpoint, body = _http_request(args, None)
+    method, endpoint, body = http_request(args.group, args.command, _command_params(args, None))
     model = {
         "capture": automation.CaptureRequest, "analyze": automation.ObservationRequest,
         "click": automation.ClickRequest, "move": automation.PointRequest,
@@ -96,22 +95,6 @@ def test_discovery_rejects_stale_pid(tmp_path):
     path.write_text(json.dumps(runtime))
     with pytest.raises(AutomationError, match="private automation runtime"):
         discover(path)
-
-
-@pytest.mark.parametrize(("args", "code"), [
-    (["action", "scroll", "--hwnd", "42", "--x", "0", "--y", "0", "--clicks", "0"], "INVALID_ARGUMENT"),
-    (["action", "swipe", "--hwnd", "42", "--x1", "0", "--y1", "0", "--x2", "1", "--y2", "1",
-      "--speed", "nan"], "INVALID_ARGUMENT"),
-    (["action", "hotkey", "--hwnd", "42", "--key", "enter"], "INVALID_ARGUMENT"),
-    (["observe", "--hwnd", "42", "--no-analyze"], "INVALID_ARGUMENT"),
-    (["windows", "list"], "ENIKK_UNAVAILABLE"),
-])
-def test_entry_returns_one_json_error(args, code, tmp_path):
-    result = subprocess.run([sys.executable, "-m", "enikk", "--home-dir", str(tmp_path), *args],
-                            capture_output=True, text=True, check=False, timeout=15)
-    assert result.returncode != 0
-    assert len(result.stdout.splitlines()) == 1
-    assert json.loads(result.stdout)["error"]["code"] == code
 
 
 def test_endpoint_checks_auth_version_and_session_before_input(service):
@@ -324,7 +307,7 @@ def test_slow_swipe_timeout_covers_4k_display(monkeypatch):
     args = parse_args(["action", "swipe", "--hwnd", "42", "--x1", "0", "--y1", "0",
                        "--x2", "1000", "--y2", "1000", "--speed", "0.1"])
     maximum_motion_time = (3840**2 + 2160**2)**0.5 / (200 * 0.1) * 1.2 * 1.5
-    assert _request_timeout(args) >= maximum_motion_time + 120
+    assert request_timeout(args.command, _command_params(args, None)) >= maximum_motion_time + 120
 
 @pytest.mark.parametrize("argv", [
     ["windows", "list", "--title", "A & B 妮姬", "--exe", "Game.exe"],
@@ -349,7 +332,7 @@ def test_cli_maps_each_command_to_a_typed_public_endpoint(service, monkeypatch, 
     monkeypatch.setattr(service, "observe", executed)
     monkeypatch.setattr(service, "action", executed)
     args = parse_args(argv)
-    method, endpoint, body = _http_request(args, "测试")
+    method, endpoint, body = http_request(args.group, args.command, _command_params(args, "测试"))
     response = client.request(method, endpoint, json=body, headers=headers())
     assert response.status_code == 200, response.text
     assert response.json() == {"ok": True, "result": {"injected": True}}

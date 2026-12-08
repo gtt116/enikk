@@ -21,6 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "fastapi==0.136.1",
+    "mcp==2.3.0",
     "uvicorn==0.46.0",
     "opencv-python==4.13.0.92",
     "numpy==2.4.4",
