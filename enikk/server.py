@@ -114,7 +114,7 @@ def create_app(
 
         @app.get("/")
         def index():
-            return FileResponse(static_dir / ("service.html" if service_only else "index.html"))
+            return FileResponse(static_dir / ("service/index.html" if service_only else "index.html"))
 
     @app.get("/health")
     def health():

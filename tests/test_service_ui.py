@@ -44,6 +44,10 @@ def test_startup_mode_selects_dashboard(service):
     assert page.status_code == 200
     assert 'data-testid="service-dashboard"' in page.text
     assert TOKEN not in page.text
+    for asset in ("service.css", "service.js"):
+        path = f"/static/service/{asset}"
+        assert path in page.text
+        assert client.get(path).status_code == 200
     desktop = TestClient(create_app(Mock()))
     assert 'data-testid="mode-home"' in desktop.get("/").text
     assert desktop.get("/api/service", headers=WEB_HEADERS).status_code == 404
