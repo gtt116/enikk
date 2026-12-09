@@ -25,15 +25,13 @@ Choose a package from the **Assets** section of the [latest GitHub release](http
 
 ### One-click install
 
-When the latest release includes `install.ps1`, run this in PowerShell on the Windows machine where Enikk will run.
+Run this in PowerShell to download and install the latest Enikk release.
 
 ```powershell
 irm -TimeoutSec 120 https://github.com/gtt116/enikk/releases/latest/download/install.ps1 | iex
 ```
 
 If Windows requests administrator approval, have the user approve it and wait for setup to finish. The script prints the installed version, installation directory, and an `Enikk CLI:` line with the full executable path. To verify the installation, run `& '<printed CLI path>' --help` with that path.
-
-If the latest release has no `install.ps1` asset, follow the [Windows installer](#windows-installer) steps below.
 
 ### Windows installer
 
