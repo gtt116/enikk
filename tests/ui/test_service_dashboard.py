@@ -14,7 +14,7 @@ pytestmark = pytest.mark.ui
 
 TIMESTAMP = "2026-01-01T14:00:00+00:00"
 LARGE_HWND = "9007199254740993"
-COMMAND = r"C:\Program Files\Enikk\enikk-cli.exe"
+COMMAND = r"C:\Program Files\Enikk\enikk.exe"
 
 
 def _status(page, *, calls=(), desktop_available=True):

@@ -74,6 +74,21 @@ def test_dashboard_returns_local_setup_info_and_requires_same_origin(service, tm
     assert client.get("/api/service", headers={**WEB_HEADERS, "Host": "foreign.example"}).status_code == 400
 
 
+def test_packaged_dashboard_uses_the_unified_executable(service, monkeypatch, tmp_path):
+    _, controller = service
+    executable = str(tmp_path / "Program Files" / "Enikk" / "enikk.exe")
+    monkeypatch.setattr(service_ui.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(service_ui.sys, "executable", executable)
+    eternity = Mock()
+    eternity.config.language = "en"
+    app = create_app(eternity, automation=controller, automation_token=TOKEN, service_only=True)
+    client = TestClient(app, base_url="http://127.0.0.1:8080")
+
+    config = client.get("/api/service", headers=WEB_HEADERS).json()["result"]
+    assert config["command"] == executable
+    assert config["args"] == ["--home-dir", str(tmp_path)]
+
+
 def test_preview_uses_the_shared_capture_path_and_validates_handles(service):
     client, controller = service
     response = client.get("/api/service/windows", headers=WEB_HEADERS)

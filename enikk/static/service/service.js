@@ -19,7 +19,7 @@ function serviceApp() {
     dark: document.documentElement.classList.contains('dark'),
     view: 'calls',
     connection: 'cli',
-    cliGuide: 'https://github.com/gtt116/enikk#set-up-the-enikk-cli-skill-for-an-external-agent',
+    cliGuide: 'https://github.com/gtt116/enikk#set-up-the-enikk-skill-for-an-external-agent',
     mcpGuide: 'https://github.com/gtt116/enikk#connect-a-local-mcp-host',
     status: null,
     calls: [],
