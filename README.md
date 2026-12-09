@@ -118,7 +118,9 @@ Keep Enikk running so an external agent or script can find and capture windows, 
 
 ### Run the service only
 
-The desktop launcher starts the service alongside the dashboard. To start the service without the dashboard, run `.\enikk.exe --service-only` from the installation folder. From source, run `python -m enikk --service-only`.
+The desktop launcher starts the service alongside the dashboard. To start the service without opening a desktop window, run `.\enikk.exe --service-only` from the installation folder. From source, run `python -m enikk --service-only`.
+
+Open the local URL printed at startup to copy the CLI command or MCP configuration, preview a window, and inspect the last 100 automation calls received by the service. The call history resets when the service restarts.
 
 If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
 

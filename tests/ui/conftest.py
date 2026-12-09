@@ -95,15 +95,20 @@ def ui_browser(ui_base_url: str) -> Iterator[Browser]:
 
 
 @pytest.fixture
-def ui_page(ui_browser: Browser, ui_base_url: str) -> Iterator[Page]:
+def browser_page(ui_browser: Browser) -> Iterator[Page]:
     context = ui_browser.new_context(viewport={"width": 1280, "height": 800}, locale="en-US")
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.goto(f"{ui_base_url}/?lang=en")
-    page.wait_for_selector('[data-testid="mode-home"]')
     try:
         yield page
     finally:
         context.close()
     assert not errors, f"uncaught page errors: {errors}"
+
+
+@pytest.fixture
+def ui_page(browser_page: Page, ui_base_url: str) -> Page:
+    browser_page.goto(f"{ui_base_url}/static/index.html?lang=en")
+    browser_page.wait_for_selector('[data-testid="mode-home"]')
+    return browser_page

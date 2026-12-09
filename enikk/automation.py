@@ -5,10 +5,11 @@ import base64
 import hmac
 import math
 import os
+from collections import deque
 from datetime import datetime, timezone
-from threading import Event
+from threading import Event, Lock
 from time import monotonic
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, TypedDict
 
 import cv2
 import pyautogui
@@ -198,35 +199,92 @@ class Automation:
             return {"hwnd": hwnd, "action": name}
 
 
-class _EnvelopeRoute(APIRoute):
+class CallSummary(TypedDict):
+    timestamp: str
+    command: str
+    hwnd: str | None
+    title: str
+    duration_ms: int
+    error_code: str | None
+
+
+class CallHistory:
+    def __init__(self) -> None:
+        self._calls: deque[CallSummary] = deque(maxlen=100)
+        self._lock = Lock()
+
+    def record(self, command: str, hwnd: int | None, duration_ms: int, error_code: str | None) -> None:
+        title = ""
+        if hwnd is not None:
+            try:
+                title = win32gui.GetWindowText(hwnd)[:200]
+            except (win32gui.error, OverflowError):
+                pass
+        with self._lock:
+            self._calls.appendleft({
+                "timestamp": datetime.now(timezone.utc).isoformat(), "command": command,
+                "hwnd": str(hwnd) if hwnd is not None else None, "title": title,
+                "duration_ms": duration_ms, "error_code": error_code,
+            })
+
+    def snapshot(self) -> list[CallSummary]:
+        with self._lock:
+            return list(self._calls)
+
+
+async def _request_hwnd(request: Request) -> int | None:
+    if request.method != "POST":
+        return None
+    try:
+        body = await request.json()
+    except (ValueError, RuntimeError):
+        return None
+    hwnd = body.get("hwnd") if isinstance(body, dict) else None
+    return hwnd if type(hwnd) is int and 1 <= hwnd < 2**64 else None
+
+
+class EnvelopeRoute(APIRoute):
     """Return the CLI's JSON error envelope instead of FastAPI validation payloads."""
 
     def get_route_handler(self):
         handler = super().get_route_handler()
 
         async def envelope(request: Request):
+            started = monotonic()
+            error_code: str | None = "INTERNAL_ERROR"
             try:
-                return await handler(request)
+                response = await handler(request)
+                error_code = None
+                return response
             except AutomationError as exc:
+                error_code = exc.code
                 status = 401 if exc.code == "AUTH_FAILED" else 400
                 return JSONResponse(exc.response(), status_code=status)
             except InvalidArgument as exc:
+                error_code = "INVALID_ARGUMENT"
                 failure = AutomationError("INVALID_ARGUMENT", str(exc))
                 return JSONResponse(failure.response(), status_code=400)
             except RequestValidationError:
+                error_code = "INVALID_ARGUMENT"
                 failure = AutomationError("INVALID_ARGUMENT", "Invalid request parameters.")
                 return JSONResponse(failure.response(), status_code=400)
             except StarletteHTTPException as exc:
                 if exc.status_code != 400:
                     raise
+                error_code = "INVALID_ARGUMENT"
                 failure = AutomationError("INVALID_ARGUMENT", "Invalid request parameters.")
                 return JSONResponse(failure.response(), status_code=400)
+            finally:
+                history = getattr(request.state, "automation_history", None)
+                if history is not None:
+                    duration = round((monotonic() - started) * 1000)
+                    history.record(self.path.rsplit("/", 1)[-1], await _request_hwnd(request), duration, error_code)
 
         return envelope
 
 
-def create_automation_router(automation: Automation, token: str) -> APIRouter:
-    router = APIRouter(route_class=_EnvelopeRoute)
+def create_automation_router(automation: Automation, token: str, history: CallHistory | None = None) -> APIRouter:
+    router = APIRouter(route_class=EnvelopeRoute)
     authorization = f"Bearer {token}".encode("ascii")
 
     def authenticate(
@@ -242,6 +300,8 @@ def create_automation_router(automation: Automation, token: str) -> APIRouter:
             supplied = b""
         if not hmac.compare_digest(supplied, authorization):
             raise AutomationError("AUTH_FAILED", "Invalid automation credentials.")
+        if history is not None:
+            request.state.automation_history = history
         if x_enikk_version != __version__:
             raise AutomationError("VERSION_MISMATCH", "Restart Enikk with the CLI's version.")
         if x_enikk_pid != str(os.getpid()):

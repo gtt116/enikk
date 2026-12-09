@@ -26,7 +26,7 @@ def test_home_shows_both_modes(ui_page):
 
 
 def test_home_renders_chinese_labels(ui_page, ui_base_url):
-    ui_page.goto(f"{ui_base_url}/?lang=zh-CN")
+    ui_page.goto(f"{ui_base_url}/static/index.html?lang=zh-CN")
     expect(ui_page.get_by_test_id("mode-agent")).to_contain_text("内置 Agent")
     expect(ui_page.get_by_test_id("mode-agent-action")).to_have_text("开始任务")
     expect(ui_page.get_by_test_id("mode-service")).to_contain_text("桌面服务")

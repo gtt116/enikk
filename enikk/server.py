@@ -10,18 +10,20 @@ from typing import Callable
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from hermes_cli.auth import PROVIDER_REGISTRY
 from pydantic import BaseModel, Field, field_validator
 
-from .automation import Automation, create_automation_router
+from .automation import Automation, CallHistory, create_automation_router
 from .config import enikk_home
 from . import telemetry
 from .cron import create_job as cron_create, list_jobs as cron_list, get_job as cron_get
 from .cron import update_job as cron_update, remove_job as cron_remove
 from .cron import pause_job as cron_pause, resume_job as cron_resume, trigger_job as cron_trigger
 from .eternity import Eternity
+from .service_ui import create_service_ui_router
 from .updater import UpdateInfo
 from .version import __version__, __description__
 
@@ -86,6 +88,8 @@ def create_app(
     cron_runner=None,
     automation: Automation | None = None,
     automation_token: str | None = None,
+    *,
+    service_only: bool = False,
 ) -> FastAPI:
     app = FastAPI(
         title="Enikk API",
@@ -93,10 +97,16 @@ def create_app(
         version=__version__,
     )
 
+    if service_only:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
     if automation is not None:
         if automation_token is None:
             raise ValueError("An automation token is required.")
-        app.include_router(create_automation_router(automation, automation_token), prefix="/api")
+        history = CallHistory() if service_only else None
+        app.include_router(create_automation_router(automation, automation_token, history), prefix="/api")
+        if history is not None:
+            app.include_router(create_service_ui_router(automation, history, eternity.config.language), prefix="/api/service")
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.is_dir():
@@ -104,7 +114,7 @@ def create_app(
 
         @app.get("/")
         def index():
-            return FileResponse(str(static_dir / "index.html"))
+            return FileResponse(static_dir / ("service.html" if service_only else "index.html"))
 
     @app.get("/health")
     def health():
