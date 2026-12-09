@@ -83,15 +83,11 @@ if %errorlevel% neq 0 (
 :: Package the external agent skill (Service mode) as a release asset
 echo.
 echo === Packaging external skill ===
-if exist dist\skill-staging rmdir /s /q dist\skill-staging
-mkdir dist\skill-staging
-xcopy /E /I /Y skill\enikk-cli dist\skill-staging\enikk-cli >nul
-powershell -Command "Compress-Archive -Path 'dist/skill-staging/enikk-cli' -DestinationPath 'dist/enikk-skill.zip' -Force"
+powershell -Command "Compress-Archive -Path 'skill/enikk' -DestinationPath 'dist/enikk-skill.zip' -Force"
 if %errorlevel% neq 0 (
     echo [ERROR] Skill zip creation failed.
     exit /b 1
 )
-rmdir /s /q dist\skill-staging
 
 echo.
 echo === Build complete ===

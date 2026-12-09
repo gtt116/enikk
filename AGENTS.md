@@ -38,7 +38,7 @@ Every change that adds or alters behavior must ship with tests. A feature PR wit
   The fixture starts its own `enikk --service-only` with a fresh home under the pytest temp tree, so tests never read or write the real user home and can run back to back with a clean runtime file.
 
   ```powershell
-  $env:ENIKK_E2E = "1"; $env:ENIKK_CLI = "dist\enikk\enikk-cli.exe"   # CLI is optional
+  $env:ENIKK_E2E = "1"; $env:ENIKK_CLI = "dist\enikk\enikk.exe"   # Packaged CLI is optional
   & .\.venv\Scripts\python.exe -m pytest tests\e2e -q
   ```
 

@@ -1,30 +1,25 @@
 ---
-name: enikk-cli
-description: Use the Enikk CLI to find a Windows window, read its screen, and send mouse and keyboard input from deterministic scripts.
+name: enikk
+description: Use Enikk to find a Windows window, read its screen, and send mouse and keyboard input from deterministic scripts.
 ---
 
-# Enikk CLI
+# Enikk Skill
 
 Run Enikk in the same unlocked interactive Windows session as the CLI.
 
-## Find the CLI
+## Find Enikk
 
-Use `enikk-cli.exe` from the same installation as the running `enikk.exe`. To find that folder,
-check the running process in PowerShell.
+Use the full path to the running `enikk.exe` for CLI commands. Find it in PowerShell.
 
 ```powershell
 Get-Process -Name enikk -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique
 ```
 
-Look for `enikk-cli.exe` beside the reported `enikk.exe`. For a custom install or an extracted
-release ZIP, check the selected folder. `Get-Command enikk-cli.exe -CommandType Application`
-can also locate a copy on your `PATH`. Verify that it belongs to the running installation.
-If the file is missing, get the matching Windows installer or release ZIP, which includes both executables.
-
-Run `windows list` using the full path you found. The default installer location is shown below.
+The one-click installer also reports the full path. Run `windows list` with the matching executable.
+The following command uses the default installation directory.
 
 ```powershell
-& "$env:ProgramFiles\Enikk\enikk-cli.exe" windows list
+& "$env:ProgramFiles\Enikk\enikk.exe" windows list
 ```
 
 If Enikk was started with `--home-dir <path>`, pass the same option before the CLI command.
@@ -111,4 +106,4 @@ Spending actions need explicit authorization plus a game-specific verification r
 Validate agent-written branches live before scheduling them. Report the last confirmed
 state, last action, outcome certainty, and screenshot path when available.
 
-Pass `--cli <path to enikk-cli.exe>` when running the [example workflow](scripts/mission.py).
+Pass `--cli <path to enikk.exe>` when running the [example workflow](scripts/mission.py).

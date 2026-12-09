@@ -6,7 +6,7 @@ import os
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 
 # ── Build configuration ─────────────────────────────────────────────────
-# The desktop launcher and console client share the same bundled modules.
+# The desktop, CLI, and MCP entry points use the same executable.
 
 block_cipher = None
 
@@ -228,29 +228,17 @@ exe = EXE(
     upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,  # No console window in release build
-    disable_windowed_traceback=False,
+    console=True,
+    hide_console='hide-early',
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
     icon=os.path.join(ENIKK_PKG, 'static', 'enikk-logo.ico'),
-    uac_admin=True,
-)
-
-cli = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name='enikk-cli',
-    console=True,
-    icon=os.path.join(ENIKK_PKG, 'static', 'enikk-logo.ico'),
 )
 
 coll = COLLECT(
     exe,
-    cli,
     a.binaries,
     a.datas,
     strip=False,

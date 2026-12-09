@@ -4,10 +4,10 @@
 
 ## Architecture
 
-Add `mcp` as a subcommand of `enikk-cli.exe`. The local MCP host launches one stdio adapter for its connection and reuses it for successive tool calls. The adapter discovers the resident Enikk service and calls the same authenticated loopback HTTP API as the CLI. Enikk owns window activation, capture, OCR/YOLO, input, and the shared controller lock. The caller owns workflow decisions. [Enikk CLI specification](enikk-cli.md) · [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)
+Add `mcp` as a subcommand of `enikk.exe`. The local MCP host launches one stdio adapter for its connection and reuses it for successive tool calls. The adapter discovers the resident Enikk service and calls the same authenticated loopback HTTP API as the CLI. Enikk owns window activation, capture, OCR/YOLO, input, and the shared controller lock. The caller owns workflow decisions. [Enikk CLI specification](enikk-cli.md) · [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)
 
 ```text
-MCP host or script ── stdio ── enikk-cli.exe mcp ──┐
+MCP host or script ── stdio ── enikk.exe mcp ──┐
 CLI command ─────────────────────────────────────┴── loopback API ── resident Enikk
 ```
 
@@ -21,7 +21,7 @@ Example for a host that uses an `mcpServers` configuration object. Set `command`
 {
   "mcpServers": {
     "enikk": {
-      "command": "C:\\Program Files\\Enikk\\enikk-cli.exe",
+      "command": "C:\\Program Files\\Enikk\\enikk.exe",
       "args": ["mcp"]
     }
   }
@@ -72,6 +72,6 @@ The initial MCP tool set exposes atomic operations. Scripts compose them into ba
 
 1. Extract the shared client and request models on top of the mainline Service mode. Run the existing automation and CLI tests for JSON output, saved images, validation, version and session checks, and input failure semantics.
 2. Add `enikk/mcp_server.py` for tool registration, request routing, and MCP result conversion. Use the official Python SDK for stdio and lifecycle negotiation. Lock the SDK release after resolving it against the existing dependencies on Python 3.11 and 3.12. Load the SDK only on the `mcp` command path. [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)
-3. Include the SDK in the existing PyInstaller build and verify that the installer and ZIP can start `enikk-cli.exe mcp` with piped stdio. Add a smoke test that launches the packaged binary with an MCP client, initializes it, lists tools, and exercises a call with the daemon unavailable. Document host setup and run an end-to-end tool call from a local MCP host.
+3. Include the SDK in the existing PyInstaller build and verify that the installer and ZIP can start `enikk.exe mcp` with piped stdio. Add a smoke test that launches the packaged binary with an MCP client, initializes it, lists tools, and exercises a call with the daemon unavailable. Document host setup and run an end-to-end tool call from a local MCP host.
 4. Run an interactive fixture through list, observe, click, and verify. Cover same-frame image delivery, recognition-only results, invalid handles, locked desktop, daemon restart, and a response disconnect after an input is accepted. Verify that reconnecting results in one fresh observation and zero automatic action resends.
 5. Measure cold MCP startup separately from warm requests. On the same Windows fixture and with the same payloads, compare one subprocess per CLI command, one reused MCP session, and direct loopback HTTP with a reused connection. Report p50 and p95 for window enumeration, capture-only, analysis-only, and capture-to-input. Record screenshot transfer and the first recognition call separately. Timestamp the first input event in the fixture so press duration and action response time can be measured separately. Use the results to quantify the startup savings and the remaining latency of each path.

@@ -43,6 +43,7 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
     $setup = Join-Path $fixture "$variant\Enikk-$version-Setup.exe"
     $destination = Join-Path $fixture "installed-$scenario"
     $exe = Join-Path $destination $testExeName
+    $legacyCli = Join-Path $destination 'enikk-cli.exe'
     $uninstaller = Join-Path $destination 'unins000.exe'
     $log = Join-Path $fixture "$scenario.log"
     $args = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS',
@@ -52,6 +53,7 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
     try {
         if ($Upgrade) {
             Invoke-TestSetup (Join-Path $fixture 'base\Enikk-0.0.0-Setup.exe') $args
+            Set-Content -LiteralPath $legacyCli -Value 'Previous standalone CLI'
             $running = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
             try {
                 Invoke-TestSetup $setup $args 7
@@ -67,11 +69,10 @@ function Test-Installation($variant, $scenario, $driverSelected, $driverExitCode
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
             throw 'Enikk application was not installed.'
         }
-        $cli = Join-Path $destination 'enikk-cli.exe'
-        if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
-            throw 'Enikk console client was not installed.'
+        if (Test-Path -LiteralPath $legacyCli) {
+            throw 'Setup left the obsolete standalone CLI executable in the install directory.'
         }
-        if ($Upgrade -and (Get-Content -LiteralPath $cli -Raw).Trim() -cne 'Upgraded CLI fixture') {
+        if ($Upgrade -and (Get-Content -LiteralPath (Join-Path $destination '_internal\fixture.txt') -Raw).Trim() -cne 'Upgraded payload fixture') {
             throw 'Silent upgrade did not install the new payload.'
         }
         if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
@@ -151,10 +152,9 @@ static class EnikkFixture {
 '@ | Set-Content -LiteralPath "$fixture\enikk-fixture.cs"
     & $csc /nologo /target:winexe "/out:$fixture\dist\enikk\$testExeName" "$fixture\enikk-fixture.cs"
     if ($LASTEXITCODE -ne 0) { throw "Building the Enikk test program failed with exit code $LASTEXITCODE." }
-    Set-Content -LiteralPath "$fixture\dist\enikk\enikk-cli.exe" -Value 'CLI fixture'
     Set-Content -LiteralPath "$fixture\dist\enikk\_internal\fixture.txt" -Value 'App payload fixture'
     Build-Installer 'base'
-    Set-Content -LiteralPath "$fixture\dist\enikk\enikk-cli.exe" -Value 'Upgraded CLI fixture'
+    Set-Content -LiteralPath "$fixture\dist\enikk\_internal\fixture.txt" -Value 'Upgraded payload fixture'
     Build-Installer 'upgrade' '0.0.1'
 
     $driver = Join-Path $fixture 'tools\Interception\Interception'

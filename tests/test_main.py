@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+
+import pytest
+
+from enikk import __main__ as enikk_main
 
 # `\q` is not a valid escape inside a YAML double-quoted scalar, so loading
 # config.yaml fails before the automation server starts.
@@ -37,3 +42,27 @@ def test_service_only_reports_config_errors_as_json(tmp_path):
     assert payload["error"]["code"] == "STARTUP_FAILED"
     assert "Failed to load config" in payload["error"]["message"]
     assert not (home / "automation-runtime.json").exists()
+
+
+@pytest.mark.parametrize("flag", ["--start-minimized", "--service-only"])
+def test_frozen_desktop_relaunches_as_admin(monkeypatch, flag):
+    exe = r"C:\Program Files\Enikk\enikk.exe"
+    home = r"C:\Enikk Test Home"
+    monkeypatch.setattr(sys, "executable", exe)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", [exe, "--home-dir", home, flag])
+    monkeypatch.setattr(enikk_main.ctypes.windll.shell32, "IsUserAnAdmin", lambda: 0)
+    calls = []
+    monkeypatch.setattr(os, "startfile", lambda *args: calls.append(args))
+
+    assert enikk_main.main() == 0
+    assert calls == [(exe, "runas", f'--home-dir "{home}" {flag}')]
+
+
+def test_frozen_cli_uses_stdout_without_elevation(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["enikk.exe", "--home-dir", str(tmp_path), "windows", "list"])
+    monkeypatch.setattr(enikk_main.ctypes.windll.shell32, "IsUserAnAdmin", lambda: pytest.fail("CLI requested elevation"))
+
+    assert enikk_main.main() == 1
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "ENIKK_UNAVAILABLE"

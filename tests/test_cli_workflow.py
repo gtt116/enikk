@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skill/enikk-cli/scripts/mission.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skill/enikk/scripts/mission.py"
 mission = runpy.run_path(str(SCRIPT))["mission"]
 
 

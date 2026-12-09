@@ -3,12 +3,15 @@ param([switch]$SkipDesktop)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $repo 'dist\enikk'
-$cli = Join-Path $dist 'enikk-cli.exe'
+$exePath = Join-Path $dist 'enikk.exe'
 $python = Join-Path $repo '.venv\Scripts\python.exe'
+if (Test-Path -LiteralPath (Join-Path $dist 'enikk-cli.exe')) {
+    throw 'The portable package contains the obsolete standalone CLI executable.'
+}
 
 $previousCli = $env:ENIKK_CLI
 try {
-    $env:ENIKK_CLI = $cli
+    $env:ENIKK_CLI = $exePath
     $clientTests = Join-Path $repo 'tests\test_cli_smoke.py'
     & $python -m pytest $clientTests -q -o log_cli=false
     if ($LASTEXITCODE -ne 0) {
@@ -26,7 +29,6 @@ if (Get-Process -Name enikk -ErrorAction SilentlyContinue) {
 }
 
 $startedAt = [DateTime]::UtcNow
-$exePath = Join-Path $dist 'enikk.exe'
 $proc = Start-Process -FilePath $exePath -WorkingDirectory $dist -WindowStyle Hidden -PassThru
 try {
     Start-Sleep -Seconds 10
@@ -40,8 +42,8 @@ try {
             }
         }
     }
-    if ($proc.HasExited -and $proc.ExitCode -ne 0) {
-        throw "Packaged desktop launcher exited with code $($proc.ExitCode)."
+    if ($proc.HasExited) {
+        throw "Packaged desktop launcher exited during startup with code $($proc.ExitCode)."
     }
     Write-Host 'Packaged desktop startup smoke test passed.'
 } finally {

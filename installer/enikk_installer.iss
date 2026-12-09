@@ -87,10 +87,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "interception"; Description: "{cm:InstallInterception}"; Flags: unchecked checkedonce
 #endif
 
+[InstallDelete]
+; Remove the obsolete executable during upgrades from the two-executable build.
+Type: files; Name: "{app}\enikk-cli.exe"
+
 [Files]
-; PyInstaller output: desktop launcher, console client, and shared payload
+; PyInstaller output: Enikk executable and bundled dependencies
 Source: "..\dist\enikk\enikk.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\enikk\enikk-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\enikk\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef IncludeInterception
 Source: "..\{#InterceptionDir}\{#InterceptionInstaller}"; DestDir: "{app}\{#InterceptionDir}\command line installer"; Tasks: interception; Flags: ignoreversion

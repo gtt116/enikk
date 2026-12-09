@@ -442,7 +442,7 @@ class TestStaticFiles:
         assert response.status_code == 200
         assert "t('chat.agent_mode')" in response.text
         assert "t('chat.service_mode')" in response.text
-        assert '#set-up-the-enikk-cli-skill-for-an-external-agent' in response.text
+        assert '#set-up-the-enikk-skill-for-an-external-agent' in response.text
 
     def test_static_mount(self, client):
         c, _ = client

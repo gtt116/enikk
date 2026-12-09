@@ -50,17 +50,20 @@ try {
     if ($installed.DisplayVersion -ne $version) {
         throw "Installed version is $($installed.DisplayVersion), expected $version."
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $installed.InstallLocation 'enikk.exe') -PathType Leaf)) {
+    $exe = Join-Path $installed.InstallLocation 'enikk.exe'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
         throw 'The one-click installer did not install enikk.exe.'
     }
-    $cli = Join-Path $installed.InstallLocation 'enikk-cli.exe'
+    if (Test-Path -LiteralPath (Join-Path $installed.InstallLocation 'enikk-cli.exe')) {
+        throw 'The one-click installer deployed the obsolete enikk-cli.exe.'
+    }
     if ($summary -notcontains "Enikk $version installed to $($installed.InstallLocation)" -or
-        $summary -notcontains "Enikk CLI: $cli") {
+        $summary -notcontains "Enikk CLI: $exe") {
         throw 'The installation output did not report the actual install directory and CLI path.'
     }
-    $help = & $cli --help | ConvertFrom-Json
+    $help = & $exe --help | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or -not $help.ok -or $help.result.help -notlike 'usage:*') {
-        throw 'The installed enikk-cli.exe failed its help check.'
+        throw 'The installed enikk.exe failed its CLI help check.'
     }
     Write-Host "One-click install verified for Enikk $version."
 } finally {
