@@ -21,7 +21,19 @@
 
 ## Download and run Enikk on Windows
 
-Choose a package from the **Assets** section of the [latest GitHub release](https://github.com/gtt116/enikk/releases/latest).
+Choose a package from the **Assets** section of the [latest GitHub release](https://github.com/gtt116/enikk/releases/latest). Close Enikk before upgrading.
+
+### One-click install
+
+When the latest release includes `install.ps1`, run this in PowerShell on the Windows machine where Enikk will run.
+
+```powershell
+irm -TimeoutSec 120 https://github.com/gtt116/enikk/releases/latest/download/install.ps1 | iex
+```
+
+If Windows requests administrator approval, have the user approve it and wait for setup to finish. The script prints the installed version, installation directory, and an `Enikk CLI:` line with the full executable path. To verify the installation, run `& '<printed CLI path>' --help` with that path.
+
+If the latest release has no `install.ps1` asset, follow the [Windows installer](#windows-installer) steps below.
 
 ### Windows installer
 
@@ -42,7 +54,7 @@ if ($setup.ExitCode -ne 0) {
 }
 ```
 
-Close Enikk before upgrading. If the installed executable is in use, silent setup exits with code `7`. Start Enikk after setup finishes when you are ready to use it.
+If the installed executable is in use, silent setup exits with code `7`. Start Enikk after setup finishes when you are ready to use it.
 
 ### Portable ZIP
 
@@ -124,7 +136,7 @@ If you set `--home-dir <path>` on the service, pass the same option before the C
    ```
 
    The last command should return `True`.
-3. Run `windows list` with `enikk-cli.exe` from the same folder as `enikk.exe`. The default installer location is shown below. If you chose a different folder or used the ZIP, use that folder's full path.
+3. Run `windows list` with the CLI path printed by the one-click installer, or use `enikk-cli.exe` from the same folder as `enikk.exe`. The example uses the default installation directory.
 
    ```powershell
    & "$env:ProgramFiles\Enikk\enikk-cli.exe" windows list
