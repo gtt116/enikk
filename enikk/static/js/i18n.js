@@ -137,6 +137,36 @@ const translations = {
     confirm: {
       cancel: '取消', delete: '删除'
     },
+    service: {
+      title: '桌面服务', calls: '最近调用', preview: '窗口预览',
+      retention: '本次运行最近 100 条', failures_only: '仅看异常',
+      time: '时间', action: '动作', target: '目标窗口', duration: '耗时', result: '结果',
+      no_calls: '还没有外部调用。可在 CLI 或 MCP 宿主中试一次窗口查询。',
+      no_failures: '最近没有异常调用。', loading: '正在检查…', offline: '无法连接本机 Enikk 服务。',
+      success: '成功', failed: '失败', uncertain: '结果不确定',
+      uncertain_hint: '重新截图确认后再决定是否重试。', desktop: '本机桌面',
+      connect: '接入 Enikk', check: '刷新自检', copy: '复制', copied: '已复制',
+      copy_failed: '自动复制失败，请选中命令手动复制。',
+      desktop_ready: '本机 Windows 桌面可用。',
+      desktop_unavailable: 'Windows 桌面不可用，请登录并解锁 Enikk 所在的桌面会话。',
+      cli_hint: '在外部 Agent 使用的 PowerShell 中运行命令以验证 CLI。',
+      mcp_hint: '将配置加入 MCP 宿主，再调用 windows_list 验证连接。',
+      refresh_windows: '刷新窗口', search: '筛选窗口或进程', no_windows: '没有匹配的窗口。',
+      select_window: '选择一个窗口以预览。', capture: '截一帧', capturing: '正在截帧…',
+      capture_hint: '截帧可能将此窗口切换到前台。', ocr_boxes: '显示 OCR 识别框', frame_alt: '{0} 的截图',
+      ocr_results: 'OCR 识别文本（{0}）',
+      request_failed: '请求失败（{0}）。',
+      commands: {
+        windows: '窗口列表', capture: '截图', analyze: '截帧识别', click: '点击', move: '移动鼠标',
+        scroll: '滚动', swipe: '拖动', 'press-key': '按键', hotkey: '组合键', 'type-text': '输入文本',
+      },
+      errors: {
+        SESSION_UNAVAILABLE: '请先登录并解锁 Enikk 所在的 Windows 桌面。',
+        WINDOW_INVALID: '窗口已关闭，请刷新窗口列表。',
+        CAPTURE_FAILED: '无法截取该窗口。请确认它可切换到前台后重试。',
+        ANALYSIS_FAILED: 'OCR 分析失败。', ENIKK_UNAVAILABLE: '无法连接本机 Enikk 服务。',
+      },
+    },
     picker: {
       launch: '选择窗口', change: '切换窗口', launching: '正在启动...', tools: '工具',
       success: '已绑定窗口: {title}', launch_failed: '启动窗口选择器失败',
@@ -279,6 +309,36 @@ const translations = {
     confirm: {
       cancel: 'Cancel', delete: 'Delete'
     },
+    service: {
+      title: 'Desktop service', calls: 'Recent calls', preview: 'Window preview',
+      retention: 'Last 100 calls since startup', failures_only: 'Failures only',
+      time: 'Time', action: 'Action', target: 'Target window', duration: 'Duration', result: 'Result',
+      no_calls: 'No external calls yet. Try listing windows from your CLI or MCP host.',
+      no_failures: 'No recent failures.', loading: 'Checking…', offline: 'Could not connect to the local Enikk service.',
+      success: 'Succeeded', failed: 'Failed', uncertain: 'Outcome uncertain',
+      uncertain_hint: 'Take a fresh screenshot before deciding whether to retry.', desktop: 'Local desktop',
+      connect: 'Connect to Enikk', check: 'Check again', copy: 'Copy', copied: 'Copied',
+      copy_failed: 'Could not copy automatically. Select and copy the command.',
+      desktop_ready: 'The local Windows desktop is ready.',
+      desktop_unavailable: 'The Windows desktop is unavailable. Sign in and unlock the desktop session running Enikk.',
+      cli_hint: 'Run this command in the PowerShell session used by your external agent.',
+      mcp_hint: 'Add this configuration to your MCP host, then call windows_list to verify the connection.',
+      refresh_windows: 'Refresh windows', search: 'Filter by window or process', no_windows: 'No matching windows.',
+      select_window: 'Select a window to preview it.', capture: 'Capture frame', capturing: 'Capturing…',
+      capture_hint: 'Capturing may bring this window to the foreground.', ocr_boxes: 'Show OCR boxes', frame_alt: 'Screenshot of {0}',
+      ocr_results: 'Recognized text ({0})',
+      request_failed: 'The request failed ({0}).',
+      commands: {
+        windows: 'List windows', capture: 'Capture', analyze: 'Capture and analyze', click: 'Click', move: 'Move mouse',
+        scroll: 'Scroll', swipe: 'Drag', 'press-key': 'Press key', hotkey: 'Hotkey', 'type-text': 'Type text',
+      },
+      errors: {
+        SESSION_UNAVAILABLE: 'Sign in and unlock the Windows desktop running Enikk.',
+        WINDOW_INVALID: 'The window is closed. Refresh the window list.',
+        CAPTURE_FAILED: 'Could not capture the window. Bring it to the foreground and retry.',
+        ANALYSIS_FAILED: 'OCR analysis failed.', ENIKK_UNAVAILABLE: 'Could not connect to the local Enikk service.',
+      },
+    },
     picker: {
       launch: 'Pick Window', change: 'Change Window', launching: 'Launching...', tools: 'Tools',
       success: 'Bound to window: {title}', launch_failed: 'Failed to launch window picker',
@@ -310,8 +370,12 @@ if (urlLang) {
 }
 
 function t(key, ...args) {
+  return translate(currentLang, key, ...args);
+}
+
+function translate(language, key, ...args) {
   const keys = key.split('.');
-  let value = translations[currentLang];
+  let value = translations[language];
 
   for (const k of keys) {
     if (value && typeof value === 'object') {

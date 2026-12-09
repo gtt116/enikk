@@ -493,7 +493,7 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
             automation = Automation(controller)
             app = create_app(
                 eternity, im_bridge=im_bridge, get_update_info=get_update_info, cron_runner=cron_runner,
-                automation=automation, automation_token=token,
+                automation=automation, automation_token=token, service_only=service_only,
             )
             _, actual_port = start_server(
                 app,
