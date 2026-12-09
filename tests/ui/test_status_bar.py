@@ -10,7 +10,7 @@ from playwright.sync_api import expect  # noqa: E402  (after importorskip)
 
 pytestmark = pytest.mark.ui
 
-SERVICE_READY_TIP = "Service mode ready: enikk-cli can reach this Enikk instance"
+SERVICE_READY_TIP = "Service mode ready: external agents can connect to this Enikk instance"
 SERVICE_OFF_TIP = "Service mode disabled: the automation API is unavailable"
 GREEN_DOT = re.compile(r"(?:^|\s)bg-green-500(?:\s|$)")
 GRAY_DOT = re.compile(r"(?:^|\s)bg-gray-500(?:\s|$)")

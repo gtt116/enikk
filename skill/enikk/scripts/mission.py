@@ -64,7 +64,7 @@ def mission(call, hwnd: int, image: Path, *, attempts: int = 8, pause: float = 0
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cli", default="enikk", help="Path to enikk or enikk-cli.exe")
+    parser.add_argument("--cli", default="enikk", help="Path to enikk.exe")
     parser.add_argument("--home-dir")
     parser.add_argument("--exe", required=True)
     parser.add_argument("--title", required=True)

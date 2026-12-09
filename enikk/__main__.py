@@ -1,15 +1,20 @@
 """Enikk daemon entry point."""
 import asyncio
+from argparse import Namespace
+from contextlib import ExitStack
 import copy
 import ctypes
 from dataclasses import dataclass
+import faulthandler
 import json
 import logging
 import logging.handlers
 import os
 import signal
+import subprocess
 import sys
 import threading
+import traceback
 from pathlib import Path
 
 from .version import __version__, __description__
@@ -144,7 +149,7 @@ def _show_error(message: str) -> None:
     """Show a startup error to the user (release-build friendly).
 
     Uses a Windows MessageBox (no tkinter / no background thread) so startup
-    failures are still visible in windowed builds with no console. Also dumps
+    failures are still visible when the console is hidden. Also dumps
     the message to a log file next to the executable.
     """
     logger.error("Startup error: %s", message)
@@ -180,8 +185,6 @@ def main() -> int:
     argv = sys.argv[1:]
     try:
         args = parse_args(argv)
-        if args.group is None and Path(sys.executable).stem.casefold() == "enikk-cli":
-            args = parse_args(["--help"])
     except HelpRequested as exc:
         return emit({"ok": True, "result": {"help": str(exc)}})
     except InvalidArgument as exc:
@@ -198,8 +201,44 @@ def main() -> int:
             return 1
         return 0
     if args.group is not None:
-        return run(args)
-    _desktop_main(args.home_dir, args.start_minimized, service_only=args.service_only)
+        try:
+            return run(args)
+        except Exception:
+            if not getattr(sys, "frozen", False):
+                raise
+            traceback.print_exc(file=sys.stderr)
+            return emit(error("ENIKK_UNAVAILABLE", "Could not initialize the Enikk CLI."))
+    if not getattr(sys, "frozen", False):
+        _desktop_main(args.home_dir, args.start_minimized, service_only=args.service_only)
+        return 0
+    try:
+        return _launch_frozen_desktop(args, argv)
+    except Exception:
+        _show_error(f"Failed to start Enikk.\n\n{traceback.format_exc()}")
+        return 1
+
+
+def _launch_frozen_desktop(args: Namespace, argv: list[str]) -> int:
+    """Request elevation only for the process that controls the desktop."""
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        try:
+            os.startfile(sys.executable, "runas", subprocess.list2cmdline(argv))
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1223:  # ERROR_CANCELLED
+                raise
+            return 1
+        return 0
+
+    with ExitStack() as stack:
+        try:
+            path = Path(sys.executable).with_name("enikk_crash.log")
+            log_file = stack.enter_context(path.open("w", encoding="utf-8"))
+        except OSError:
+            faulthandler.enable()
+        else:
+            faulthandler.enable(file=log_file)
+        stack.callback(faulthandler.disable)
+        _desktop_main(args.home_dir, args.start_minimized, service_only=args.service_only)
     return 0
 
 

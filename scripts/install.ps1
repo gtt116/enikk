@@ -48,10 +48,10 @@
             $registry.Dispose()
         }
         if (-not $installDir -or -not $version) { throw 'Enikk installation details are incomplete.' }
-        $cli = Join-Path $installDir 'enikk-cli.exe'
-        if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw "The installed CLI was not found at $cli." }
+        $exe = Join-Path $installDir 'enikk.exe'
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "The installed executable was not found at $exe." }
         Write-Output "Enikk $version installed to $installDir"
-        Write-Output "Enikk CLI: $cli"
+        Write-Output "Enikk CLI: $exe"
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls
         Remove-Item -LiteralPath $setupPath, $logPath -Force -ErrorAction SilentlyContinue

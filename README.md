@@ -122,7 +122,9 @@ The desktop launcher starts the service alongside the dashboard. To start the se
 
 If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
 
-### Set up the Enikk CLI Skill for an external agent
+<a name="set-up-the-enikk-cli-skill-for-an-external-agent"></a>
+
+### Set up the Enikk Skill for an external agent
 
 1. Download `enikk-skill.zip` from the same GitHub release as the Enikk package you installed.
 2. Extract the entire archive into the agent's personal skills directory. From the folder containing `enikk-skill.zip`, run the following in PowerShell. Use `.claude\skills` in place of `.agents\skills` for Claude Code.
@@ -130,19 +132,21 @@ If you set `--home-dir <path>` on the service, pass the same option before the C
    ```powershell
    $skillRoot = Join-Path $env:USERPROFILE '.agents\skills'
    Expand-Archive -LiteralPath .\enikk-skill.zip -DestinationPath $skillRoot -Force
-   Test-Path (Join-Path $skillRoot 'enikk-cli\SKILL.md')
+   Test-Path (Join-Path $skillRoot 'enikk\SKILL.md')
    ```
 
    The last command should return `True`.
-3. Run `windows list` with the CLI path printed by the one-click installer, or use `enikk-cli.exe` from the same folder as `enikk.exe`. The example uses the default installation directory.
+3. Run `windows list` using the path to `enikk.exe` printed by the one-click installer. The example uses the default installation directory.
 
    ```powershell
-   & "$env:ProgramFiles\Enikk\enikk-cli.exe" windows list
+   & "$env:ProgramFiles\Enikk\enikk.exe" windows list
    ```
 
-4. Once the command returns `"ok": true`, give the agent the full path to `enikk-cli.exe` and ask it to “Use the `enikk-cli` skill to find the target window and inspect its screen.” The installed `SKILL.md` provides the commands for that release.
+4. Once the command returns `"ok": true`, give the agent the full path to `enikk.exe` and ask it to “Use the `enikk` skill to find the target window and inspect its screen.” The installed `SKILL.md` provides the commands for that release.
 
 If the skill is missing from the agent, start a new session after extracting it. See [Codex skill locations](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) and [Claude Code skill locations](https://code.claude.com/docs/en/skills#where-skills-live).
+
+When upgrading from an earlier release, replace the installed `enikk-cli` skill with `enikk` and update any saved CLI or MCP executable paths to `enikk.exe`.
 
 ### Connect a local MCP host
 
@@ -152,7 +156,7 @@ For hosts that use `mcpServers`, add this entry and adjust the executable path.
 {
   "mcpServers": {
     "enikk": {
-      "command": "C:\\Program Files\\Enikk\\enikk-cli.exe",
+      "command": "C:\\Program Files\\Enikk\\enikk.exe",
       "args": ["mcp"]
     }
   }

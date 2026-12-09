@@ -10,7 +10,7 @@ pytestmark = pytest.mark.ui
 
 GUIDE_HREF = (
     "https://github.com/gtt116/enikk"
-    "#set-up-the-enikk-cli-skill-for-an-external-agent"
+    "#set-up-the-enikk-skill-for-an-external-agent"
 )
 COMPOSER = 'textarea[x-ref="inputRef"]'
 

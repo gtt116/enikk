@@ -1,4 +1,4 @@
-r"""End-to-end coverage: drive a real web UI through enikk-cli.
+r"""End-to-end coverage: drive a real web UI through the Enikk CLI.
 
 The test starts its own Enikk automation service with a disposable home
 directory under the pytest temp tree, so it never touches the real user home
@@ -6,7 +6,7 @@ or an already-running desktop instance. Real mouse and keyboard input is
 injected, so the suite is opt-in and needs an unlocked interactive desktop:
 
     $env:ENIKK_E2E = "1"
-    $env:ENIKK_CLI = "C:\path\to\enikk-cli.exe"   # optional; defaults to python -m enikk
+    $env:ENIKK_CLI = "C:\path\to\enikk.exe"   # optional; defaults to python -m enikk
     $env:ENIKK_E2E_INTERCEPTION = "1"             # optional; requires the driver
     .venv\Scripts\python.exe -m pytest tests\e2e -q
 """
