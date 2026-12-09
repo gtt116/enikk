@@ -61,6 +61,11 @@ jobs:
       timeout-minutes: 1
       run: .\scripts\smoke_test.ps1
 
+    - name: Test one-click install
+      shell: powershell
+      timeout-minutes: 5
+      run: .\scripts\test_one_click_install.ps1
+
     - name: Determine version
       id: version
       run: |
@@ -152,4 +157,5 @@ jobs:
           dist/enikk-${{ steps.version.outputs.version }}.zip
           dist/enikk-skill.zip
           installer_output/*.exe
+          scripts/install.ps1
         generate_release_notes: true
