@@ -136,8 +136,9 @@ def session_agent(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("ENIKK_HOME", str(tmp_path))
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda **kw: {})
+    monkeypatch.setattr("hermes_cli.models.fetch_github_model_catalog", lambda **kw: [])
 
-    def create(provider, model, *, memory_enabled=True):
+    def create(provider, model, *, memory_enabled=True, model_override=None):
         config = Config(model=ModelConfig(provider=provider, default=model, api_key="test-key"))
         config.memory.memory_enabled = memory_enabled
         config.memory.memory_char_limit = 3456
@@ -147,9 +148,10 @@ def session_agent(tmp_path, monkeypatch):
         eternity = Eternity(config)
         eternity._session_db = MagicMock(db_path=tmp_path / "state.db")
         with patch.object(eternity, "_run_agent"):
-            session_id = eternity.create_session("test")
+            session_id = eternity.create_session("test", model=model_override)
             handle = eternity._sessions[session_id]
             handle.thread.join()
+            assert config.model.default == model
             return handle.agent
 
     return create
@@ -182,6 +184,18 @@ def test_session_memory_switch_covers_existing_user_profile(session_agent, tmp_p
 ])
 def test_session_uses_commandcode_profile(session_agent, provider, mode):
     agent = session_agent(provider, "claude-sonnet-4-6")
+    assert agent.api_mode == mode
+    assert agent._get_transport() is not None
+
+
+@pytest.mark.parametrize(("default", "override", "mode"), [
+    ("gpt-5.4", None, "codex_responses"),
+    ("gpt-5-mini", "gpt-5.4", "codex_responses"),
+    ("gpt-5.4", "gpt-5-mini", "chat_completions"),
+])
+def test_copilot_uses_session_model_for_protocol(session_agent, default, override, mode):
+    agent = session_agent("copilot", default, model_override=override)
+    assert agent.model == (override or default)
     assert agent.api_mode == mode
     assert agent._get_transport() is not None
 

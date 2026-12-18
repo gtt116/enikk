@@ -105,7 +105,7 @@ class ModelConfig:
 
     @property
     def effective_api_mode(self) -> str | None:
-        """Resolve the wire protocol from Hermes' endpoint rules and local provider profiles."""
+        """Resolve the wire protocol for this endpoint, provider and model via Hermes."""
         from hermes_cli.providers import host_mandated_api_mode
         from providers import get_provider_profile
 
@@ -113,6 +113,10 @@ class ModelConfig:
             return mode
         # Profiles can share a URL but speak different protocols (e.g. CommandCode).
         profile = get_provider_profile(self.effective_provider)
+        if profile and profile.name == "copilot":
+            from hermes_cli.models import copilot_model_api_mode
+
+            return copilot_model_api_mode(self.default)
         return profile.api_mode if profile else None
 
 

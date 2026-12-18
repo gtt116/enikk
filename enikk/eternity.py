@@ -9,7 +9,7 @@ import sys
 import threading
 import time as _time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -304,6 +304,8 @@ class Eternity:
             })
 
         mc = self.config.model
+        if model:
+            mc = replace(mc, default=model)
         memory_enabled = self.config.memory.memory_enabled
         try:
             agent = run_agent.AIAgent(
@@ -311,7 +313,7 @@ class Eternity:
                 api_key=mc.api_key or None,
                 provider=mc.effective_provider or None,
                 api_mode=mc.effective_api_mode,
-                model=model or mc.default,
+                model=mc.default,
                 max_tokens=mc.max_tokens,
                 platform=source,
                 enabled_toolsets=ENABLED_TOOLSETS,
