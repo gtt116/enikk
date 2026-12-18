@@ -30,6 +30,7 @@ class TestEffectiveProvider:
         from enikk.config import ModelConfig
         # Mock a built-in provider
         mock_cfg = MagicMock()
+        mock_cfg.id = "openai"
         mock_cfg.inference_base_url = "https://api.openai.com/v1"
         mock_registry.get.return_value = mock_cfg
 
@@ -45,6 +46,7 @@ class TestEffectiveProvider:
         """Built-in provider with matching base_url should use as-is."""
         from enikk.config import ModelConfig
         mock_cfg = MagicMock()
+        mock_cfg.id = "openai"
         mock_cfg.inference_base_url = "https://api.openai.com/v1"
         mock_registry.get.return_value = mock_cfg
 

@@ -5,7 +5,6 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field, fields
-from typing import ClassVar
 from pathlib import Path
 
 import yaml
@@ -70,28 +69,12 @@ class ModelConfig:
     api_key: str = ""
     max_tokens: int = 65535
     context_length: int = 262144  # Model context window size, default 256K
-
-    # Providers enikk defines on top of hermes's PROVIDER_REGISTRY.
-    # These are not known to hermes-agent, so effective_provider must
-    # route them through the "custom" endpoint path.
-    CUSTOM_BUILTIN_PROVIDERS: ClassVar[dict[str, str]] = {
-        "alibaba-cn": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    }
+    # Hermes reads this override from our config.yaml. Leave unset for auto-detection.
+    supports_vision: bool | None = None
 
     @property
     def effective_provider(self) -> str:
-        """Return provider name suitable for hermes-agent.
-
-        When base_url and api_key are configured, prefix with "custom:" so
-        hermes-agent's auxiliary client uses our credentials instead of
-        trying to find them from environment variables.
-
-        Providers in CUSTOM_BUILTIN_PROVIDERS (e.g. "alibaba-cn") are not
-        in hermes's PROVIDER_REGISTRY, so they are routed as "custom" to
-        ensure both the main client and auxiliary clients (compression,
-        web extract, etc.) resolve through the explicit base_url + api_key
-        path instead of hitting "unknown provider" warnings.
-        """
+        """Use the Hermes provider unless explicit credentials target a custom endpoint."""
         if not self.provider:
             return ""
         # Already prefixed with "custom:" — no change needed
@@ -102,16 +85,10 @@ class ModelConfig:
             builtin_provider = PROVIDER_REGISTRY.get(self.provider)
         except ImportError:
             builtin_provider = None
-        # Custom builtin providers (e.g. alibaba-cn) — hermes doesn't know
-        # these, so route through "custom" when we have credentials.
-        if self.provider in self.CUSTOM_BUILTIN_PROVIDERS:
-            if self.api_key:
-                return "custom"
-            return self.provider
         if builtin_provider:
-            # Built-in provider: if no custom base_url or base_url matches, use as-is
-            if not self.base_url or self.base_url == builtin_provider.inference_base_url:
-                return self.provider
+            endpoint = builtin_provider.inference_base_url or ""
+            if not self.base_url or self.base_url.rstrip("/") == endpoint.rstrip("/"):
+                return builtin_provider.id
         # For custom endpoints: add custom: prefix so hermes uses our credentials
         if self.base_url and self.api_key:
             return f"custom:{self.provider}"
@@ -119,15 +96,28 @@ class ModelConfig:
 
     @property
     def effective_base_url(self) -> str:
-        """Return base_url, filling in defaults for custom builtin providers.
-
-        When the user selects a provider like "alibaba-cn" without explicitly
-        setting base_url, this returns the provider's default endpoint so
-        hermes-agent always receives the correct URL.
-        """
+        """Use Hermes' regional endpoint when the configuration omits it."""
         if self.base_url:
             return self.base_url
-        return self.CUSTOM_BUILTIN_PROVIDERS.get(self.provider, "")
+        from hermes_cli.auth import PROVIDER_REGISTRY
+        provider = PROVIDER_REGISTRY.get(self.provider)
+        return (provider.inference_base_url or "") if provider else ""
+
+    @property
+    def effective_api_mode(self) -> str | None:
+        """Resolve the wire protocol for this endpoint, provider and model via Hermes."""
+        from hermes_cli.providers import host_mandated_api_mode
+        from providers import get_provider_profile
+
+        if mode := host_mandated_api_mode(self.effective_base_url):
+            return mode
+        # Profiles can share a URL but speak different protocols (e.g. CommandCode).
+        profile = get_provider_profile(self.effective_provider)
+        if profile and profile.name == "copilot":
+            from hermes_cli.models import copilot_model_api_mode
+
+            return copilot_model_api_mode(self.default)
+        return profile.api_mode if profile else None
 
 
 @dataclass
@@ -191,6 +181,8 @@ class Config:
     close_behavior: str = "ask"  # "ask", "minimize", "close"
     autostart: bool = False
     telemetry_enabled: bool = True
+    # Keep file-only Hermes settings (e.g. proxy DNS ranges) out of the settings API.
+    _hermes_security: dict = field(default_factory=dict, init=False, repr=False)
 
     @property
     def config_path(self) -> Path:
@@ -286,6 +278,8 @@ class Config:
             data = yaml.safe_load(f) or {}
 
         cfg = cls()
+        if isinstance(data.get("security"), dict):
+            cfg._hermes_security = data["security"]
         if "model" in data:
             md = data["model"]
             cfg.model = ModelConfig(**{
@@ -341,7 +335,10 @@ class Config:
                 return {k: dc_to_dict(v) for k, v in obj.items()}
             return obj
 
-        return dc_to_dict(self)
+        data = dc_to_dict(self)
+        if self.model.supports_vision is None:
+            del data["model"]["supports_vision"]
+        return data
 
     def update_from_dict(self, data: dict) -> None:
         """Update config from dictionary (API request)."""
@@ -382,6 +379,8 @@ class Config:
     def save(self) -> None:
         """Save config to YAML file."""
         data = self.to_dict()
+        if self._hermes_security:
+            data["security"] = self._hermes_security
         # Remove empty/default sections to keep config clean
         if not data.get("apps"):
             data.pop("apps", None)

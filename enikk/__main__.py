@@ -252,6 +252,8 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
     _enikk_home_path.mkdir(parents=True, exist_ok=True)
     os.environ["HERMES_HOME"] = str(_enikk_home_path)
     os.environ["HERMES_BUNDLED_SKILLS"] = str(Path(__file__).parent / "skills")
+    # The desktop app ships its own dependencies, including in frozen builds.
+    os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
 
     import time as _time
     _start_time = _time.time()

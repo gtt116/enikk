@@ -1,8 +1,11 @@
 """Pytest configuration — mock heavy native dependencies for unit tests."""
+import os
 import sys
 
 import pytest
 from unittest.mock import MagicMock
+
+os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
 
 # Mock modules that aren't available in test environments.
 # Only mock if the module can't be imported — preserves real numpy/cv2

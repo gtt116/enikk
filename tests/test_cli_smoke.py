@@ -27,12 +27,33 @@ def test_cli_help(cli_command):
     assert json.loads(result.stdout)["ok"] is True
 
 
+def test_hermes_transports(cli_command):
+    """Hermes discovers transports dynamically, outside PyInstaller's import graph."""
+    from agent.transports import get_transport, registered_api_modes
+
+    modes = registered_api_modes()
+    assert {"anthropic_messages", "bedrock_converse", "chat_completions", "codex_responses"} <= modes
+    if os.getenv("ENIKK_CLI"):
+        from PyInstaller.archive.readers import CArchiveReader
+
+        archive = CArchiveReader(cli_command[0]).open_embedded_archive("PYZ.pyz")
+        modules = {type(get_transport(mode)).__module__ for mode in modes}
+        assert not modules.difference(archive.toc)
+
+
 def test_cli_discovers_protected_runtime(cli_command, tmp_path):
-    publish(tmp_path / "automation-runtime.json", 1, "a" * 64, "cli-smoke-fixture")
+    path = tmp_path / "automation-runtime.json"
+    publish(path, 1, "a" * 64, "0.17.0+1.ge8f3b2e")
+    runtime = json.loads(path.read_text())
+    runtime["protocols"] = [999]
+    path.write_text(json.dumps(runtime))
     result = subprocess.run([*cli_command, "--home-dir", str(tmp_path), "windows", "list"],
                             capture_output=True, check=False, timeout=15)
     assert result.returncode == 1
-    assert json.loads(result.stdout)["error"]["code"] == "VERSION_MISMATCH"
+    error = json.loads(result.stdout)["error"]
+    assert error["code"] == "VERSION_MISMATCH"
+    assert "999" in error["message"] and "protocol" in error["message"]
+    assert runtime["token"].encode() not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(("args", "code"), [
@@ -41,6 +62,8 @@ def test_cli_discovers_protected_runtime(cli_command, tmp_path):
       "--speed", "nan"], "INVALID_ARGUMENT"),
     (["action", "hotkey", "--hwnd", "42", "--key", "enter"], "INVALID_ARGUMENT"),
     (["observe", "--hwnd", "42", "--no-analyze"], "INVALID_ARGUMENT"),
+    (["observe", "capture", "--hwnd", "42"], "INVALID_ARGUMENT"),
+    (["observe", "analyze", "--hwnd", "42", "--no-analyze", "--image-out", "shot.jpg"], "INVALID_ARGUMENT"),
     (["windows", "list"], "ENIKK_UNAVAILABLE"),
 ])
 def test_entry_returns_one_json_error(cli_command, args, code, tmp_path):

@@ -25,15 +25,7 @@ function chatApp() {
     showUserMenu: false,
     showConfigModal: false,
     configTab: 'basic',
-    config: {
-      model: { default: '', provider: '', base_url: '', api_key: '', max_tokens: 65535, context_length: 262144 },
-      im: { platforms: { qqbot: { enabled: false, token: '', extra: { app_id: '', client_secret: '' } } } },
-      workspace: { screenshot_dir: '', weights_dir: '', screenshot_max_dim: 1366 },
-      memory: { memory_enabled: true, nudge_interval: 10, creation_nudge_interval: 10 },
-      log_level: 'INFO',
-      close_behavior: 'ask',
-      autostart: false
-    },
+    config: null,
     autostartToggling: false,
     autostartError: '',
     configSaving: false,
@@ -61,7 +53,11 @@ function chatApp() {
     appVersion: '',
     serviceStatus: { enabled: false },
     updateInfo: null,  // {version, release_notes, html_url, download_url} or null
-    sidebarView: 'chat',  // 'chat' | 'skills' | 'cron' | 'memory' | 'debug'
+    sidebarView: 'chat',  // 'chat' | 'skills' | 'cron' | 'memory' | 'debug' | 'service'
+    serviceReturnView: 'chat',
+    get contentView() {
+      return this.sidebarView === 'service' ? this.serviceReturnView : this.sidebarView;
+    },
     skills: [],          // tree structure from /api/skills
     selectedSkill: null, // {path, name, content} or null
     selectedFile: 'SKILL.md',  // currently viewed file within the skill
@@ -521,6 +517,24 @@ function chatApp() {
         }
         return item;
       });
+    },
+
+    switchToService() {
+      this.serviceTooltip = false;
+      if (this.sidebarView === 'service') return;
+      // A late first session must not override the user's choice of dashboard.
+      this._sessionAutoSelected = true;
+      this._serviceTrigger = document.activeElement;
+      this.serviceReturnView = this.sidebarView;
+      this._clearCronTimer();
+      this.sidebarView = 'service';
+      this.$nextTick(() => this.$refs.serviceBack?.focus());
+    },
+
+    returnFromService() {
+      if (this.serviceReturnView === 'cron') this.switchToCron();
+      else this.sidebarView = this.serviceReturnView;
+      this.$nextTick(() => this._serviceTrigger?.focus({ preventScroll: true }));
     },
 
     switchToMemory() {

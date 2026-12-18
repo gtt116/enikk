@@ -71,6 +71,8 @@ The dashboard opens in a desktop window when Enikk starts.
 
 Configure a model in the dashboard, select **Start a task**, and describe what you want Enikk to do. From source, start the dashboard with `python -m enikk` in the project environment.
 
+If your vision model cannot see screenshots from `read_image`, set **Settings → Basic → Image input** to **Enabled** (`model.supports_vision: true` in `config.yaml`). **Auto-detect** uses the Hermes model catalog. **Disabled** sends only the file path.
+
 The configured model uses observations from the target window to choose actions.
 
 - Switch between apps during a task and follow screenshots, detected elements, reasoning, and actions in the dashboard.
@@ -116,13 +118,17 @@ https://github.com/user-attachments/assets/9ac22c98-672d-4652-9f17-258476152cc2
 
 Keep Enikk running so an external agent or script can find and capture windows, recognize text and UI elements, and send mouse and keyboard input. The caller decides what to do next. Run both under the same Windows user in the same unlocked desktop session.
 
+In the desktop app, choose **Open dashboard** on the **Desktop service** card or click **API** in the bottom status bar. The **Use Enikk as a Skill** tab links to the setup guide and lets you copy the CLI command or MCP configuration. **Recent calls** shows the last 100 automation calls since startup. **Window preview** lets you inspect a window.
+
 ### Run the service only
 
 The desktop launcher starts the service alongside the dashboard. To start the service without opening a desktop window, run `.\enikk.exe --service-only` from the installation folder. From source, run `python -m enikk --service-only`.
 
-Open the local URL printed at startup to copy the CLI command or MCP configuration, preview a window, and inspect the last 100 automation calls received by the service. The call history resets when the service restarts.
+Open the local URL printed at startup to use the same service dashboard in your browser.
 
 If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
+
+The CLI and MCP adapter work across Enikk builds that share an automation protocol. If an older CLI asks you to restart Enikk solely because the builds differ, use an updated CLI and run `windows list` again. You can leave the desktop service running.
 
 <a name="set-up-the-enikk-cli-skill-for-an-external-agent"></a>
 
@@ -193,13 +199,14 @@ Join us for questions, feedback, and updates:
 
 ### Build from Source
 
-```bash
+```powershell
 # Install Git LFS first (for model weights)
 git lfs install
 git clone https://github.com/gtt116/enikk.git
 cd enikk
-uv venv --seed
-uv pip install -e .
+# Hermes 0.21.5 requires an editable source checkout.
+.\scripts\fetch_hermes.ps1
+uv sync --locked --extra dev --python 3.12
 ```
 
 ### Build Executable

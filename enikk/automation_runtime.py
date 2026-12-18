@@ -16,6 +16,11 @@ import win32service
 import win32ts
 
 
+# The original automation endpoints shipped without protocol metadata.
+LEGACY_PROTOCOL = 1
+SUPPORTED_PROTOCOLS = (LEGACY_PROTOCOL,)
+
+
 class AutomationError(Exception):
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -88,7 +93,7 @@ def publish(path: Path, port: int, token: str, version: str) -> None:
             _verify_file(handle, descriptor)
             process = psutil.Process()
             data = {"pid": process.pid, "started": process.create_time(),
-                    "port": port, "token": token, "version": version}
+                    "port": port, "token": token, "version": version, "protocols": SUPPORTED_PROTOCOLS}
             win32file.WriteFile(handle, json.dumps(data).encode("utf-8"))
             win32file.FlushFileBuffers(handle)
         os.replace(temp, path)

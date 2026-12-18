@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="zh-CN" x-data="serviceApp()">
+<html lang="zh-CN" x-data="serviceApp()" x-effect="$el.classList.toggle('dark', dark)"
+      @storage.window="if ($event.key === 'enikk-dark') dark = $event.newValue === '1'">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,8 +15,9 @@
   <script src="/static/service/service.js" defer></script>
   <script src="/static/vendor/alpinejs.min.js" defer></script>
 </head>
-<body class="service-page" x-cloak data-testid="service-dashboard">
-  <header class="service-header">
+<body class="service-page" x-cloak data-testid="service-dashboard"
+      @keydown.escape="window.frameElement?.dispatchEvent(new Event('service-back'))">
+  <header class="service-header" x-show="!window.frameElement">
     <div class="service-header-inner">
       <div class="service-brand">
         <img src="/static/enikk-logo.png" alt="" width="32" height="32">
@@ -30,20 +32,21 @@
   </header>
 
   <main class="service-layout">
-    <section class="service-content">
-      <nav class="service-nav" :aria-label="tr('service.title')">
-        <button type="button" class="service-button" :aria-pressed="view === 'calls'"
-                @click="view = 'calls'" x-text="tr('service.calls')"></button>
-        <button type="button" class="service-button" :aria-pressed="view === 'windows'"
-                @click="openWindows()" x-text="tr('service.preview')"></button>
-      </nav>
+    <nav class="underline-tabs" :aria-label="tr('service.title')">
+      <button type="button" id="service-connect" :aria-pressed="view === 'connect'"
+              @click="view = 'connect'" x-text="tr('service.connect')"></button>
+      <button type="button" id="service-calls" :aria-pressed="view === 'calls'"
+              @click="view = 'calls'" x-text="tr('service.calls')"></button>
+      <button type="button" id="service-preview" :aria-pressed="view === 'windows'"
+              @click="openWindows()" x-text="tr('service.preview')"></button>
+    </nav>
+    <p class="service-error" role="alert" x-show="view !== 'connect' && statusLoaded && !desktopAvailable"
+       x-text="desktopLabel()"></p>
 
-      <section class="service-panel" x-show="view === 'calls'" data-testid="service-calls">
+    <div class="service-content">
+      <section class="service-panel" x-show="view === 'calls'" aria-labelledby="service-calls" data-testid="service-calls">
         <div class="service-panel-head">
-          <div>
-            <h2 x-text="tr('service.calls')"></h2>
-            <p class="service-secondary" x-text="tr('service.retention')"></p>
-          </div>
+          <p class="service-secondary" x-text="tr('service.retention')"></p>
           <label class="service-check">
             <input type="checkbox" x-model="failuresOnly">
             <span x-text="tr('service.failures_only')"></span>
@@ -78,20 +81,19 @@
             </tbody>
           </table>
         </div>
-        <p class="service-empty" x-show="!visibleCalls.length" x-text="emptyCallsLabel()"></p>
+        <p class="service-empty" x-show="!visibleCalls.length && !offline" x-text="emptyCallsLabel()"></p>
       </section>
 
-      <section class="service-panel" x-show="view === 'windows'" data-testid="service-window-preview">
+      <section class="service-panel" x-show="view === 'windows'" aria-labelledby="service-preview" data-testid="service-window-preview">
         <div class="service-panel-head">
-          <h2 x-text="tr('service.preview')"></h2>
+          <input type="search" x-model="search" class="service-search" :placeholder="tr('service.search')"
+                 :aria-label="tr('service.search')">
           <button type="button" class="service-button" @click="loadWindows()" :disabled="loadingWindows"
                   x-text="tr('service.refresh_windows')"></button>
         </div>
-        <p class="service-error" role="alert" x-show="windowsError" x-text="errorLabel(windowsError)"></p>
+        <p class="service-error" role="alert" x-show="windowsError && !offline" x-text="errorLabel(windowsError)"></p>
         <div class="service-preview-layout">
           <div>
-            <input type="search" x-model="search" class="service-search" :placeholder="tr('service.search')"
-                   :aria-label="tr('service.search')">
             <ul class="service-window-list">
               <template x-for="window of visibleWindows" :key="window.hwnd">
                 <li>
@@ -111,14 +113,14 @@
               <div>
                 <div class="service-panel-head">
                   <div class="service-window-heading">
-                    <h3 x-text="windowLabel(selectedWindow)"></h3>
+                    <h2 x-text="windowLabel(selectedWindow)"></h2>
                     <small x-text="`HWND ${selectedWindow.hwnd}`"></small>
                   </div>
                   <button type="button" class="service-button service-primary" @click="capture()"
                           :disabled="capturing || !desktopAvailable" x-text="tr(capturing ? 'service.capturing' : 'service.capture')"></button>
                 </div>
                 <p class="service-secondary" x-text="tr('service.capture_hint')"></p>
-                <p class="service-error" role="alert" x-show="captureError" x-text="errorLabel(captureError)"></p>
+                <p class="service-error" role="alert" x-show="captureError && !offline" x-text="errorLabel(captureError)"></p>
                 <template x-if="frame">
                   <figure class="service-frame">
                     <div class="service-frame-view">
@@ -158,35 +160,39 @@
           </div>
         </div>
       </section>
-    </section>
 
-    <aside class="service-panel service-connection" aria-labelledby="service-connect">
-      <div class="service-panel-head">
-        <h2 id="service-connect" x-text="tr('service.connect')"></h2>
-        <button type="button" class="service-button" @click="refreshStatus()" :disabled="checkingStatus"
-                x-text="tr('service.check')"></button>
-      </div>
-      <p class="service-desktop" :class="desktopAvailable ? 'service-success' : 'service-error'"
-         aria-live="polite" data-testid="service-desktop" x-text="desktopLabel()"></p>
-      <div class="service-switch">
-        <button type="button" class="service-button" :aria-pressed="connection === 'cli'" @click="connection = 'cli'">CLI</button>
-        <button type="button" class="service-button" :aria-pressed="connection === 'mcp'" @click="connection = 'mcp'">MCP</button>
-      </div>
-      <div class="service-command">
-        <pre><code x-text="connectionText"></code></pre>
-        <button type="button" class="service-button service-primary" :disabled="!connectionText"
-                @click="copy(connectionText)" x-text="tr('service.copy')"></button>
-      </div>
-      <p class="service-secondary" x-text="tr(connection === 'cli' ? 'service.cli_hint' : 'service.mcp_hint')"></p>
-      <a :href="connection === 'cli' ? cliGuide : mcpGuide" target="_blank" rel="noopener noreferrer"
-         x-text="tr('chat.connect_agent')"></a>
-    </aside>
+      <section class="service-panel service-connection" x-show="view === 'connect'" aria-labelledby="service-connect">
+        <div class="service-panel-head">
+          <p class="service-desktop" :class="desktopAvailable ? 'service-success' : 'service-error'"
+             aria-live="polite" data-testid="service-desktop" x-text="desktopLabel()"></p>
+          <button type="button" class="service-button" @click="refreshStatus()" :disabled="checkingStatus"
+                  x-text="tr('service.check')"></button>
+        </div>
+        <template x-for="method in connectionMethods" :key="method.name">
+          <section class="service-method" :aria-labelledby="'service-' + method.name">
+            <div class="service-method-head">
+              <h2 :id="'service-' + method.name" x-text="method.name"></h2>
+              <p class="service-secondary">
+                <span x-text="tr(method.hint)"></span>
+                <a :href="method.url" target="_blank" rel="noopener noreferrer" x-text="tr(method.guide)"></a>
+              </p>
+            </div>
+            <div class="service-command">
+              <pre><code x-text="method.text"></code></pre>
+              <button type="button" class="service-button service-primary" :disabled="!method.text"
+                      :aria-label="tr('service.copy') + ' ' + method.name"
+                      @click="copy(method.text)" x-text="tr('service.copy')"></button>
+            </div>
+          </section>
+        </template>
+      </section>
+    </div>
   </main>
 
   <p role="status" class="service-toast" x-show="copyStatus" @keydown.escape.window="copyStatus = ''"
      x-text="copyStatus ? tr(copyStatus) : ''"></p>
 
-  <footer class="service-footer" data-testid="status-bar">
+  <footer class="service-footer" data-testid="status-bar" x-show="!window.frameElement">
     <div class="service-header-inner">
       <span class="service-indicator" data-testid="status-service" :title="tr(status ? 'status.service_ready_tip' : 'status.service_off_tip')">
         <span class="service-dot" :data-state="status ? 'ok' : 'idle'"></span>

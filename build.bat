@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\pyinstaller.exe" (
-    echo [ERROR] PyInstaller not found. Run: uv pip install -e ".[dev]"
+    echo [ERROR] PyInstaller not found. Run scripts\fetch_hermes.ps1 then uv sync --locked --extra dev --python 3.12
     exit /b 1
 )
 

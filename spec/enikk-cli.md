@@ -25,9 +25,20 @@ The running Enikk application exposes window discovery, capture, OCR/YOLO, and m
 
 The existing Enikk main process hosts the automation service and shares its controller and recognition models with desktop-agent tools. The CLI connects to the running process. It fails if Enikk is unavailable and does not start another instance. Enikk and scheduled scripts run as the same user in the interactive Windows session. A locked, disconnected, non-interactive, or unavailable input desktop fails. After reconnecting, scripts rediscover the window.
 
-For automated validation, `enikk --service-only` starts only this service: no window, tray, built-in agent sessions, IM bridge, cron runner, or telemetry. It still initialises the recognition weights, the shared `AppController`, and the runtime file, and it refuses to start when the same home already published a live runtime file. It deliberately skips the desktop single-instance mutex, so a test service with its own home can run beside the desktop app; only one process should drive a desktop at a time. The service listens on `127.0.0.1` using an OS-assigned port. At startup, Enikk generates a bearer token and atomically writes it with the port and main-process PID to one runtime configuration file under its per-user data directory. The CLI reads this file to connect and authenticate. Enikk removes its file on shutdown and replaces it on restart. A client fails if the file is missing, stale, or the service is unreachable. Enikk's existing single-instance mechanism prevents competing main processes. If the CLI and running Enikk versions differ, the CLI reports the mismatch and asks for Enikk to be restarted.
+For automated validation, `enikk --service-only` starts only this service: no window, tray, built-in agent sessions, IM bridge, cron runner, or telemetry. It still initialises the recognition weights, the shared `AppController`, and the runtime file, and it refuses to start when the same home already published a live runtime file. It deliberately skips the desktop single-instance mutex, so a test service with its own home can run beside the desktop app; only one process should drive a desktop at a time. The service listens on `127.0.0.1` using an OS-assigned port. At startup, Enikk generates a bearer token and atomically writes it with the port and main-process PID to one runtime configuration file under its per-user data directory. The CLI reads this file to connect and authenticate. Enikk removes its file on shutdown and replaces it on restart. A client fails if the file is missing, stale, or the service is unreachable. Enikk's existing single-instance mechanism prevents competing main processes.
 
 Automation endpoints require the bearer token. A Windows ACL limits runtime-file access to the current user and necessary system principals. Enikk and CLI fail if they cannot establish or verify that protection. The token is not logged or placed in command arguments. Validate the ACL under supported installation and scheduled-task configurations before release.
+
+## Compatibility
+
+Use best-effort compatibility. Different release numbers, development builds, or git hashes are expected. Keep existing operations and defaults working across upgrades. Add optional fields when possible. A change that alters the meaning of an input needs a separate protocol revision or an explicit unsupported-operation error.
+
+The service publishes its actual build in `version` and a list of supported positive integer revisions in `protocols`. On every call, the client selects the highest shared revision and sends it in `X-Enikk-Protocol`. Unrecognized entries do not invalidate a shared revision. This negotiation uses the existing runtime file and adds no HTTP round trip.
+
+- The original automation API is protocol 1. When a legacy runtime omits `protocols`, the client uses protocol 1 and echoes the published build in `X-Enikk-Version` as required by older services. For a service that advertises protocols, this header carries the client build.
+- The service accepts legacy requests carrying only `X-Enikk-Version` as protocol 1. An explicit protocol takes precedence. Authentication, process and session checks still apply.
+- An explicitly incompatible protocol fails with `VERSION_MISMATCH` before input. If the service rejects a route or HTTP method, identify the unsupported command and suggest an update. Preserve other service errors. Never replay an input request to probe compatibility.
+- Some older CLI binaries check the build locally before connecting. Upgrade the CLI once in that case. The running service can stay online.
 
 ## CLI
 
@@ -44,6 +55,8 @@ Commands extend the existing `enikk` entry point. Without a subcommand it retain
 | `action press-key` | `--hwnd --key` | `--duration-ms` | Presses and releases a key. |
 | `action hotkey` | `--hwnd`, repeated `--key` | | Presses a key combination. |
 | `action type-text` | `--hwnd --stdin` | | Pastes UTF-8 stdin into the focused field. |
+
+Older scripts can still use `observe analyze` for the default observation and `observe capture --image-out <path>` for capture without recognition. Both aliases require `--hwnd`, just like `observe`.
 
 Title filters are case-insensitive substrings and executable filters are case-insensitive exact names. Empty filters match all and combined filters both apply. Each capture or input checks that `hwnd` is a valid window. A handle can be reused after a window closes, so scripts rediscover the window after a game restart or interruption.
 
@@ -71,7 +84,7 @@ Automated tests cover runtime-file discovery, authentication and file ACLs, unav
 
 ## Windows package and validation
 
-In a source checkout use `python -m enikk` or the installed Python entry point `enikk`. The Windows ZIP and installer use `enikk.exe` for both the desktop and CLI. The release also ships `enikk-skill.zip` with the agent-facing skill from `skill/enikk/`; unzip it into `%USERPROFILE%\.agents\skills\` so it contains an `enikk/` folder. The skill is not bundled with the desktop agent, so Agent mode does not see or call the CLI. Use its full path from Task Scheduler, select the same Windows account and run only while that user is signed in. The desktop must be unlocked and the versions must match.
+In a source checkout use `python -m enikk` or the installed Python entry point `enikk`. The Windows ZIP and installer use `enikk.exe` for both the desktop and CLI. The release also ships `enikk-skill.zip` with the agent-facing skill from `skill/enikk/`; unzip it into `%USERPROFILE%\.agents\skills\` so it contains an `enikk/` folder. The skill is not bundled with the desktop agent, so Agent mode does not see or call the CLI. Use its full path from Task Scheduler, select the same Windows account and run only while that user is signed in. The desktop must be unlocked.
 
 Capture samples the visible desktop at the foreground window's client rectangle. Overlays, protected content, and some fullscreen rendering modes can affect the result. Recognition depends on the configured OCR and YOLO weights. Check the actual frame and expected post-action state when validating a game script.
 
@@ -81,7 +94,7 @@ Local interactive validation uses a dedicated Windows test window. `tests/e2e/` 
 
 The existing FastAPI server registers a desktop `APIRouter` with the `/api` prefix. `GET /api/windows` accepts `title` and `exe` query parameters. The CLI sends `observe` to `POST /api/observe/analyze` by default and `POST /api/observe/capture` with `--no-analyze`. Actions use `POST /api/action/<command>`, where the action names match the CLI commands. Request bodies contain JSON fields matching the command arguments, such as `hwnd`, `x`, `y`, and `duration_ms`. Hotkeys take a `keys` array and text input takes `text`. Observation requests use `include_image` to request a base64 JPEG, enabled by default for capture. CLI image destinations stay local to the client.
 
-Every desktop endpoint requires `Authorization: Bearer <token>`, `X-Enikk-Version`, `X-Enikk-Pid`, and `X-Enikk-Session` headers. Version and PID identify the running Enikk process. Session is the caller's Windows session ID. Optional `X-Enikk-Timeout` gives a positive, finite request budget in seconds, defaulting to 120. The service computes the deadline on receipt and checks it again after acquiring the input lock. The CLI sets a budget that includes the expected input duration.
+Every desktop endpoint requires `Authorization: Bearer <token>`, `X-Enikk-Pid`, `X-Enikk-Session`, and the [protocol headers](#compatibility). PID identifies the running Enikk process. Session is the caller's Windows session ID. Optional `X-Enikk-Timeout` gives a positive, finite request budget in seconds, defaulting to 120. The service computes the deadline on receipt and checks it again after acquiring the input lock. The CLI sets a budget that includes the expected input duration.
 
 HTTP responses use the CLI's JSON success and error envelopes. Invalid credentials return HTTP 401. Invalid parameters and handled operation failures return HTTP 400 with the stable error code. Request models and endpoint paths appear in the application's OpenAPI schema. Validation responses exclude submitted text.
 

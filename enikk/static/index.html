@@ -40,7 +40,8 @@
     </div>
 
     <!-- Body -->
-    <div class="flex-1 flex overflow-hidden" x-show="config">
+    <template x-if="config">
+    <div class="flex-1 flex overflow-hidden">
       <!-- Category sidebar -->
       <div class="w-44 flex-shrink-0 border-r border-border bg-gray-50 py-3 px-2 space-y-1">
         <button @click="configTab = 'basic'" class="w-full text-left px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer" :class="configTab === 'basic' ? 'bg-white text-gray-800 font-medium shadow-sm' : 'text-gray-500 hover:text-gray-700 hover:bg-white/60'" x-text="t('config.tab_basic')"></button>
@@ -66,7 +67,7 @@
               <label class="block text-xs text-gray-500 mb-1" x-text="t('config.provider')"></label>
               <select x-model="config.model.provider" @change="onProviderChange()" class="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent">
                 <template x-for="p in providers" :key="p.name">
-                  <option :value="p.name" x-text="p.display_name"></option>
+                  <option :value="p.name" :selected="p.name === config?.model?.provider" x-text="p.display_name"></option>
                 </template>
               </select>
             </div>
@@ -85,6 +86,14 @@
             <div>
               <label class="block text-xs text-gray-500 mb-1" x-text="t('config.default_model')"></label>
               <input type="text" x-model="config.model.default" class="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent" placeholder="e.g. gpt-4" />
+            </div>
+            <div>
+              <label for="image-input" class="block text-xs text-gray-500 mb-1" x-text="t('config.image_input')"></label>
+              <select id="image-input" x-model.boolean="config.model.supports_vision" class="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent">
+                <option value="" x-text="t('config.image_input_auto')"></option>
+                <option value="true" x-text="t('config.image_input_enabled')"></option>
+                <option value="false" x-text="t('config.image_input_disabled')"></option>
+              </select>
             </div>
             <div>
               <label class="block text-xs text-gray-500 mb-1" x-text="t('config.max_tokens')"></label>
@@ -355,6 +364,7 @@
 
       </div>
     </div>
+    </template>
 
     <!-- Loading state -->
     <div x-show="!config" class="flex-1 flex items-center justify-center py-12">
@@ -365,7 +375,7 @@
     <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-border">
       <button @click="showConfigModal = false" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer" x-text="t('config.cancel')">
       </button>
-      <button @click="saveConfig()" :disabled="configSaving" class="px-4 py-2 bg-accent text-white text-sm rounded-lg hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2">
+      <button @click="saveConfig()" :disabled="!config || configSaving" class="px-4 py-2 bg-accent text-white text-sm rounded-lg hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2">
         <svg x-show="configSaving" class="animate-spin" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
         <span x-text="configSaving ? t('config.saving') : t('config.save')"></span>
       </button>
@@ -513,20 +523,14 @@
     <div class="border-t border-border mx-3"></div>
 
     <!-- Session Tabs -->
-    <div class="flex px-3 pt-3 pb-0 border-b border-border">
-      <button @click="sessionTab = 'chat'"
-        class="flex-1 pb-2 text-xs font-medium text-center transition-all cursor-pointer border-b-2 -mb-px"
-        :class="sessionTab === 'chat' ? 'border-accent text-gray-800' : 'border-transparent text-gray-400 hover:text-gray-600'"
+    <div class="underline-tabs px-3 pt-3">
+      <button type="button" @click="sessionTab = 'chat'" :aria-pressed="sessionTab === 'chat'"
         x-text="t('sidebar.tab_chat')">
       </button>
-      <button @click="sessionTab = 'cron'"
-        class="flex-1 pb-2 text-xs font-medium text-center transition-all cursor-pointer border-b-2 -mb-px"
-        :class="sessionTab === 'cron' ? 'border-accent text-gray-800' : 'border-transparent text-gray-400 hover:text-gray-600'"
+      <button type="button" @click="sessionTab = 'cron'" :aria-pressed="sessionTab === 'cron'"
         x-text="t('sidebar.tab_cron')">
       </button>
-      <button @click="sessionTab = 'im'"
-        class="flex-1 pb-2 text-xs font-medium text-center transition-all cursor-pointer border-b-2 -mb-px"
-        :class="sessionTab === 'im' ? 'border-accent text-gray-800' : 'border-transparent text-gray-400 hover:text-gray-600'"
+      <button type="button" @click="sessionTab = 'im'" :aria-pressed="sessionTab === 'im'"
         x-text="t('sidebar.tab_im')">
       </button>
     </div>
@@ -768,8 +772,33 @@
 <!-- Main -->
 <div id="main-content" class="flex flex-col flex-1 min-w-0 h-full bg-main transition-all">
 
+  <!-- Service View -->
+  <template x-if="sidebarView === 'service'">
+    <section class="flex flex-col h-full" aria-labelledby="service-title" @keydown.escape="returnFromService()">
+      <header class="flex items-center gap-2 px-4 py-3 border-b border-border">
+        <button type="button" x-show="sidebarCollapsed" @click="toggleSidebar()" :aria-label="t('sidebar.expand')"
+                class="action-btn p-2 text-gray-400 cursor-pointer flex items-center">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
+          </svg>
+        </button>
+        <button type="button" x-ref="serviceBack" @click="returnFromService()" :aria-label="t('service.back')"
+                :title="t('service.back')" class="action-btn p-1.5 text-gray-400 hover:text-gray-700 cursor-pointer rounded-lg">
+          <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+        </button>
+        <h2 id="service-title" class="text-lg font-semibold text-gray-800" x-text="t('service.title')"></h2>
+      </header>
+      <iframe class="w-full flex-1 min-h-0" :src="'/static/service/index.html?lang=' + currentLang"
+              :title="t('service.title')" @service-back="returnFromService()"></iframe>
+    </section>
+  </template>
+
+  <!-- Keep the previous view mounted so drafts and scroll positions survive a round trip. -->
+  <div class="h-full" x-show="sidebarView !== 'service'">
   <!-- Chat View -->
-  <template x-if="sidebarView === 'chat'">
+  <template x-if="contentView === 'chat'">
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div class="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -822,7 +851,11 @@
           <section class="mode-card" data-testid="mode-service">
             <h3 x-text="t('chat.service_mode')"></h3>
             <p x-text="t('chat.service_mode_description')"></p>
-            <a href="https://github.com/gtt116/enikk#set-up-the-enikk-skill-for-an-external-agent" target="_blank" rel="noopener noreferrer" data-testid="mode-service-action" x-text="t('chat.connect_agent')"></a>
+            <div class="mode-service-actions">
+              <button type="button" x-show="serviceStatus.enabled"
+                      @click="switchToService()" x-text="t('service.open_panel')"></button>
+              <a href="https://github.com/gtt116/enikk#set-up-the-enikk-skill-for-an-external-agent" target="_blank" rel="noopener noreferrer" data-testid="mode-service-action" x-text="t('chat.connect_agent')"></a>
+            </div>
           </section>
         </div>
       </div>
@@ -1075,7 +1108,7 @@
   </template>
 
   <!-- Skills View -->
-  <template x-if="sidebarView === 'skills'">
+  <template x-if="contentView === 'skills'">
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div class="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -1261,7 +1294,7 @@
   </template>
 
   <!-- Cron View -->
-  <template x-if="sidebarView === 'cron'">
+  <template x-if="contentView === 'cron'">
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div class="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -1354,7 +1387,7 @@
   </template>
 
   <!-- Memory View -->
-  <template x-if="sidebarView === 'memory'">
+  <template x-if="contentView === 'memory'">
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div class="flex items-center justify-between px-4 py-3 border-b border-border">
@@ -1428,7 +1461,7 @@
   </template>
 
   <!-- Debug Memory View -->
-  <template x-if="sidebarView === 'debug'">
+  <template x-if="contentView === 'debug'">
     <div class="flex flex-col h-full">
       <div class="flex items-center justify-between px-4 py-3 border-b border-border">
         <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2"><span class="text-accent"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" width="18" height="18" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg></span><span>Debug Memory</span></h2>
@@ -1599,22 +1632,26 @@
 
 </div>
 
+</div><!-- End main content -->
+
 </div><!-- End Main Layout Container -->
 
 <!-- Status Bar (full width) -->
 <div class="h-6 bg-gray-50 border-t border-border flex items-center px-3 text-xs text-gray-600 gap-4 flex-shrink-0" data-testid="status-bar">
   <!-- Service API Status -->
-  <div class="flex items-center gap-1.5 cursor-pointer relative"
-       data-testid="status-service"
-       @mouseenter="serviceTooltip = true" @mouseleave="serviceTooltip = false">
-    <div class="w-2 h-2 rounded-full" data-testid="status-service-dot"
-         :class="serviceStatus.enabled ? 'bg-green-500' : 'bg-gray-500'"></div>
+  <button type="button" class="flex items-center gap-1.5 cursor-pointer relative"
+          data-testid="status-service" :aria-current="sidebarView === 'service' ? 'page' : null" :disabled="!serviceStatus.enabled"
+          :aria-label="serviceStatus.enabled ? t('status.api') + ' · ' + t('service.open_panel') : t('status.api')"
+          @click="switchToService()" @mouseenter="serviceTooltip = true" @mouseleave="serviceTooltip = false">
+    <span class="w-2 h-2 rounded-full" data-testid="status-service-dot"
+          :class="serviceStatus.enabled ? 'bg-green-500' : 'bg-gray-500'"></span>
     <span data-testid="status-service-label" x-text="t('status.api')"></span>
-    <div x-show="serviceTooltip" class="absolute bottom-full left-0 mb-2 px-3 py-2 bg-gray-800 text-white text-xs rounded shadow-lg z-50 whitespace-nowrap">
-      <div x-text="serviceStatus.enabled ? t('status.service_ready_tip') : t('status.service_off_tip')"></div>
-      <div class="absolute top-full left-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
-    </div>
-  </div>
+    <span x-show="serviceTooltip" class="absolute bottom-full left-0 mb-2 px-3 py-2 bg-gray-800 text-white text-xs rounded shadow-lg z-50 whitespace-nowrap">
+      <span x-text="serviceStatus.enabled ? t('status.service_ready_tip') : t('status.service_off_tip')"></span>
+      <span x-show="serviceStatus.enabled"><br><span x-text="t('status.service_open_tip')"></span></span>
+      <span class="absolute top-full left-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></span>
+    </span>
+  </button>
 
   <!-- Icon Finder Status -->
   <div class="flex items-center gap-1.5 cursor-pointer relative" @click="iconFinderTooltip = !iconFinderTooltip">

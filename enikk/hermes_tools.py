@@ -18,12 +18,28 @@ Covered by tests/test_hermes_tools.py, which simulates the frozen
 condition (discovery disabled) and asserts these tools still register.
 """
 
-import tools.memory_tool          # noqa: F401  toolset "memory"
-import tools.session_search_tool  # noqa: F401  toolset "session_search"
-import tools.skill_manager_tool   # noqa: F401  toolset "skills" (skill_manage)
-import tools.skills_sync          # noqa: F401  bundled-skill seeding (not a tool)
-import tools.skills_tool          # noqa: F401  toolset "skills" (skills_list, skill_view)
-import tools.todo_tool            # noqa: F401  toolset "todo"
+from agent.models_dev import PROVIDER_TO_MODELS_DEV
+from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+from .config import MemoryConfig
+
+# Set defaults before importing tools or run_agent, which cache config.yaml.
+# Enikk exposes a fixed set of tools directly, including multimodal read_image.
+DEFAULT_CONFIG["tools"]["tool_search"]["enabled"] = "off"
+# Hermes initializes the built-in store from config.yaml. Older files can omit the limits.
+DEFAULT_CONFIG["memory"].update(
+    memory_char_limit=MemoryConfig.memory_char_limit,
+    user_char_limit=MemoryConfig.user_char_limit,
+)
+# Hermes 0.21.5 registers the China endpoint but omits its models.dev catalog ID.
+PROVIDER_TO_MODELS_DEV.setdefault("alibaba-cn", "alibaba-cn")
+
+import tools.memory_tool          # noqa: E402,F401  toolset "memory"
+import tools.session_search_tool  # noqa: E402,F401  toolset "session_search"
+import tools.skill_manager_tool   # noqa: E402,F401  toolset "skills" (skill_manage)
+import tools.skills_sync          # noqa: E402,F401  bundled-skill seeding (not a tool)
+import tools.skills_tool          # noqa: E402,F401  toolset "skills" (skills_list, skill_view)
+import tools.todo_tool            # noqa: E402,F401  toolset "todo"
 
 # Hermes-provided toolsets Enikk enables (the enikk-owned "app_controller"
 # and "enikk_cron" toolsets register themselves via their own modules).
@@ -36,5 +52,5 @@ REQUIRED_TOOLS = frozenset({
     "skills_list", "skill_view", "skill_manage",
     "session_search",
     "memory",
-    "todo",
+    "todo_list",
 })

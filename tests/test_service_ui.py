@@ -21,8 +21,13 @@ AUTOMATION_HEADERS = {
 LARGE_HWND = 2**53 + 1
 
 
+@pytest.fixture(params=[False, True], ids=["desktop", "service-only"])
+def service_only(request):
+    return request.param
+
+
 @pytest.fixture
-def service(monkeypatch, tmp_path):
+def service(monkeypatch, tmp_path, service_only):
     monkeypatch.setattr(automation, "require_interactive_desktop", lambda: 7)
     monkeypatch.setattr(service_ui, "require_interactive_desktop", lambda: 7)
     monkeypatch.setenv("ENIKK_HOME", str(tmp_path))
@@ -34,13 +39,17 @@ def service(monkeypatch, tmp_path):
     controller.action.return_value = {"action": "type-text"}
     eternity = Mock()
     eternity.config.language = "en"
-    app = create_app(eternity, automation=controller, automation_token=TOKEN, service_only=True)
+    app = create_app(eternity, automation=controller, automation_token=TOKEN, service_only=service_only)
     return TestClient(app, base_url="http://127.0.0.1:8080"), controller
 
 
-def test_startup_mode_selects_dashboard(service):
+def test_startup_mode_selects_dashboard(service, service_only):
     client, _ = service
-    page = client.get("/")
+    home = client.get("/")
+    assert home.status_code == 200
+    marker = "service-dashboard" if service_only else "mode-home"
+    assert f'data-testid="{marker}"' in home.text
+    page = client.get("/static/service/index.html")
     assert page.status_code == 200
     assert 'data-testid="service-dashboard"' in page.text
     assert TOKEN not in page.text
@@ -48,6 +57,9 @@ def test_startup_mode_selects_dashboard(service):
         path = f"/static/service/{asset}"
         assert path in page.text
         assert client.get(path).status_code == 200
+
+
+def test_desktop_without_automation_has_no_service_api():
     desktop = TestClient(create_app(Mock()))
     assert 'data-testid="mode-home"' in desktop.get("/").text
     assert desktop.get("/api/service", headers=WEB_HEADERS).status_code == 404
@@ -74,14 +86,14 @@ def test_dashboard_returns_local_setup_info_and_requires_same_origin(service, tm
     assert client.get("/api/service", headers={**WEB_HEADERS, "Host": "foreign.example"}).status_code == 400
 
 
-def test_packaged_dashboard_uses_the_unified_executable(service, monkeypatch, tmp_path):
+def test_packaged_dashboard_uses_the_unified_executable(service, service_only, monkeypatch, tmp_path):
     _, controller = service
     executable = str(tmp_path / "Program Files" / "Enikk" / "enikk.exe")
     monkeypatch.setattr(service_ui.sys, "frozen", True, raising=False)
     monkeypatch.setattr(service_ui.sys, "executable", executable)
     eternity = Mock()
     eternity.config.language = "en"
-    app = create_app(eternity, automation=controller, automation_token=TOKEN, service_only=True)
+    app = create_app(eternity, automation=controller, automation_token=TOKEN, service_only=service_only)
     client = TestClient(app, base_url="http://127.0.0.1:8080")
 
     config = client.get("/api/service", headers=WEB_HEADERS).json()["result"]

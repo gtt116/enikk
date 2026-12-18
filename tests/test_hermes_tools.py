@@ -24,6 +24,26 @@ import sys
 
 import pytest
 
+
+def test_existing_profile_keeps_enikk_tools_visible_on_cold_start(tmp_path):
+    """Importing run_agent can cache an existing config before Enikk sets its defaults."""
+    (tmp_path / "config.yaml").write_text("model:\n  provider: alibaba-cn\n", encoding="utf-8")
+    subprocess.run(
+        [sys.executable, "-c", (
+            "import enikk.eternity\n"
+            "from enikk.config import MemoryConfig\n"
+            "from hermes_cli.config import load_config_readonly\n"
+            "memory = load_config_readonly()['memory']\n"
+            "assert memory['memory_char_limit'] == MemoryConfig.memory_char_limit\n"
+            "assert memory['user_char_limit'] == MemoryConfig.user_char_limit\n"
+            "from tools.tool_search import load_config\n"
+            "assert load_config().enabled == 'off'\n"
+        )],
+        env={**os.environ, "ENIKK_HOME": str(tmp_path), "HERMES_HOME": str(tmp_path)},
+        check=True,
+        timeout=90,
+    )
+
 # Runs in a fresh subprocess so model_tools has not triggered discovery yet.
 # The patch must land before model_tools binds discover_builtin_tools.
 _CHECK_SCRIPT = """

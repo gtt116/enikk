@@ -315,7 +315,7 @@ class IMBridge:
         from gateway.config import Platform
 
         if platform == Platform.DINGTALK:
-            from gateway.platforms.dingtalk import DingTalkAdapter
+            from plugins.platforms.dingtalk.adapter import DingTalkAdapter
             return DingTalkAdapter(pcfg)
         elif platform == Platform.QQBOT:
             from gateway.platforms.qqbot.adapter import QQAdapter
