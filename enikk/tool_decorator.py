@@ -250,13 +250,18 @@ def register_all_tools(controller) -> None:
         # without passing controller as first arg. **_kw: hermes 0.18+
         # dispatches handlers with kwargs (task_id, ...) — see
         # tools.registry.dispatch.
+        def handler(args, _func=func, _params=func_params, _aliases=aliases, **_kw):
+            result = _func(**_apply_aliases(args, _params, _aliases))
+            # Hermes recognizes image parts only in a native multimodal dict.
+            if isinstance(result, dict) and result.get("_multimodal") is True:
+                return result
+            return tool_result(result)
+
         registry.register(
             name=tool_name,
             toolset=TOOLSET,
             schema=schema,
-            handler=lambda args, _func=func, _params=func_params, _aliases=aliases, **_kw: tool_result(
-                _func(**_apply_aliases(args, _params, _aliases))
-            ),
+            handler=handler,
             override=True,
         )
         registered_names.append(tool_name)

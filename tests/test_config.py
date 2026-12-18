@@ -3,6 +3,9 @@
 import os
 import tempfile
 
+import pytest
+import yaml
+
 from enikk.config import (
     AppConfig,
     Config,
@@ -55,6 +58,20 @@ class TestModelConfig:
     def test_context_length(self):
         mc = ModelConfig(context_length=128000)
         assert mc.context_length == 128000
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_vision_override_round_trip_and_reset(self, enabled):
+        cfg = Config()
+        assert "supports_vision" not in cfg.to_dict()["model"]
+        cfg.update_from_dict({"model": {"supports_vision": enabled}})
+        cfg.save()
+        reloaded = Config.from_yaml(str(cfg.config_path))
+        assert reloaded.to_dict()["model"]["supports_vision"] is enabled
+
+        reloaded.update_from_dict({"model": {"supports_vision": None}})
+        reloaded.save()
+        saved = yaml.safe_load(cfg.config_path.read_text(encoding="utf-8"))
+        assert "supports_vision" not in saved["model"]
 
 
 class TestModelConfigEffectiveProvider:

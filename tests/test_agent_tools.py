@@ -14,9 +14,12 @@ modules in minimal environments).
 """
 from __future__ import annotations
 
+import base64
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+from PIL import Image
 
 import run_agent
 
@@ -122,3 +125,49 @@ class TestAgentToolInventory:
     def test_exact_inventory(self, agent):
         """Pin the complete tool list so any change is a conscious update."""
         assert agent.valid_tool_names == _expected_inventory()
+
+
+def test_read_image_reaches_hermes_as_image_parts(agent, tmp_path, monkeypatch):
+    """Exercise the registered handler and the real Hermes tool-message router."""
+    from model_tools import handle_function_call
+    from enikk.config import Config
+
+    path = tmp_path / "sample.png"
+    Image.new("RGB", (2, 2), "blue").save(path)
+    result = handle_function_call("read_image", {"path": str(path)})
+    assert isinstance(result, dict)
+    assert result["_multimodal"] is True
+    assert "duration_ms" in result
+
+    config = Config()
+    monkeypatch.setenv("HERMES_HOME", str(config.config_path.parent))
+    monkeypatch.setattr(agent, "provider", "custom")
+    config.update_from_dict({"model": {
+        "provider": "custom", "default": agent.model, "supports_vision": True,
+    }})
+    config.save()
+    with patch("agent.models_dev.get_model_capabilities", return_value=None) as catalog:
+        content = agent._tool_result_content_for_active_model("read_image", result)
+        assert isinstance(content, list)
+        assert [part["type"] for part in content] == ["text", "image_url"]
+        url = content[1]["image_url"]["url"]
+        assert url == "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+
+        # An explicit opt-out wins even for a known vision model.
+        catalog.return_value = MagicMock(supports_vision=True)
+        config.update_from_dict({"model": {"supports_vision": False}})
+        config.save()
+        assert agent._tool_result_content_for_active_model("read_image", result) == str(path)
+
+        config.update_from_dict({"model": {"supports_vision": None}})
+        config.save()
+        assert agent._tool_result_content_for_active_model("read_image", result) == content
+
+
+def test_read_image_error_remains_json(agent, tmp_path):
+    from tools.registry import registry
+
+    missing = str(tmp_path / "missing.png")
+    result = registry.dispatch("read_image", {"path": missing})
+    assert isinstance(result, str)
+    assert json.loads(result)["error"] == f"File not found: {missing}"

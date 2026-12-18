@@ -70,6 +70,8 @@ class ModelConfig:
     api_key: str = ""
     max_tokens: int = 65535
     context_length: int = 262144  # Model context window size, default 256K
+    # Hermes reads this override from our config.yaml. Leave unset for auto-detection.
+    supports_vision: bool | None = None
 
     # Providers enikk defines on top of hermes's PROVIDER_REGISTRY.
     # These are not known to hermes-agent, so effective_provider must
@@ -341,7 +343,10 @@ class Config:
                 return {k: dc_to_dict(v) for k, v in obj.items()}
             return obj
 
-        return dc_to_dict(self)
+        data = dc_to_dict(self)
+        if self.model.supports_vision is None:
+            del data["model"]["supports_vision"]
+        return data
 
     def update_from_dict(self, data: dict) -> None:
         """Update config from dictionary (API request)."""

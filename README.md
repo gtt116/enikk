@@ -71,6 +71,8 @@ The dashboard opens in a desktop window when Enikk starts.
 
 Configure a model in the dashboard, select **Start a task**, and describe what you want Enikk to do. From source, start the dashboard with `python -m enikk` in the project environment.
 
+If your vision model cannot see screenshots from `read_image`, set **Settings → Basic → Image input** to **Enabled** (`model.supports_vision: true` in `config.yaml`). **Auto-detect** uses the Hermes model catalog. **Disabled** sends only the file path.
+
 The configured model uses observations from the target window to choose actions.
 
 - Switch between apps during a task and follow screenshots, detected elements, reasoning, and actions in the dashboard.
