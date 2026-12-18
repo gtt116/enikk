@@ -164,6 +164,28 @@ def test_read_image_reaches_hermes_as_image_parts(agent, tmp_path, monkeypatch):
         assert agent._tool_result_content_for_active_model("read_image", result) == content
 
 
+@pytest.mark.parametrize("enabled,expected", [(None, True), (False, False)])
+def test_dashscope_cn_uses_its_own_vision_catalog(agent, monkeypatch, enabled, expected):
+    from enikk.config import Config, ModelConfig
+
+    config = Config(model=ModelConfig(
+        provider="alibaba-cn", api_key="sk-test", default="regional-model", supports_vision=enabled,
+    ))
+    monkeypatch.setenv("HERMES_HOME", str(config.config_path.parent))
+    config.save()
+    monkeypatch.setattr(agent, "provider", config.model.effective_provider)
+    monkeypatch.setattr(agent, "model", config.model.default)
+    catalog = {
+        "alibaba": {"models": {agent.model: {"modalities": {"input": ["text"]}}}},
+        "alibaba-cn": {"models": {agent.model: {"modalities": {"input": ["text", "image"]}}}},
+    }
+    parts = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+    result = {"_multimodal": True, "content": parts, "text_summary": "screen.png"}
+    with patch("agent.models_dev.fetch_models_dev", return_value=catalog):
+        content = agent._tool_result_content_for_active_model("read_image", result)
+    assert content == (parts if expected else "screen.png")
+
+
 def test_read_image_error_remains_json(agent, tmp_path):
     from tools.registry import registry
 

@@ -3,7 +3,7 @@
 
 import os
 
-from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules, get_package_paths
 
 # ── Build configuration ─────────────────────────────────────────────────
 # The desktop, CLI, and MCP entry points use the same executable.
@@ -31,7 +31,12 @@ webview_datas, webview_binaries, webview_hiddenimports = collect_all('webview')
 certifi_datas = collect_data_files('certifi')
 
 # ── hermes-agent gateway assets ────────────────────────────────────────
+# ModuleGraph cannot follow setuptools' editable module finder.
+hermes_root, _ = get_package_paths('hermes_cli')
 gateway_datas = collect_data_files('gateway')
+# Hermes discovers provider profiles by reading plugin.yaml and importing the
+# sibling __init__.py from disk, including the mainland China DashScope profile.
+provider_datas = collect_data_files('plugins', include_py_files=True, includes=['model-providers/**/*'])
 
 # ── Data files from the enikk package ──────────────────────────────────
 enikk_datas = [
@@ -189,9 +194,9 @@ all_hiddenimports = list(set(
 
 a = Analysis(
     ['pyinstaller_entry.py'],
-    pathex=[SPEC_DIR],
+    pathex=[SPEC_DIR, hermes_root],
     binaries=ort_binaries + webview_binaries,
-    datas=enikk_datas + rapidocr_datas + gateway_datas + uvicorn_datas + certifi_datas,
+    datas=enikk_datas + rapidocr_datas + gateway_datas + provider_datas + uvicorn_datas + certifi_datas,
     hiddenimports=all_hiddenimports,
     hookspath=[],
     hooksconfig={},

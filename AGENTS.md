@@ -9,8 +9,8 @@ Windows repository. Python 3.12 locally; CI also checks 3.11.
 We recommend a dedicated `.venv` in the repository root for development.
 
 ```powershell
-python -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\scripts\fetch_hermes.ps1
+uv sync --locked --extra dev --python 3.12
 ```
 
 Run the checks from the repository root.

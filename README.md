@@ -195,13 +195,14 @@ Join us for questions, feedback, and updates:
 
 ### Build from Source
 
-```bash
+```powershell
 # Install Git LFS first (for model weights)
 git lfs install
 git clone https://github.com/gtt116/enikk.git
 cd enikk
-uv venv --seed
-uv pip install -e .
+# Hermes 0.21.5 requires an editable source checkout.
+.\scripts\fetch_hermes.ps1
+uv sync --locked --extra dev --python 3.12
 ```
 
 ### Build Executable

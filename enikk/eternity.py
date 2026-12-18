@@ -13,11 +13,12 @@ from dataclasses import dataclass, field
 from collections.abc import Callable
 from urllib.parse import quote
 
+from . import hermes_tools  # configure Hermes before run_agent caches the user profile
+
 import run_agent
 import tools.skills_sync
 from hermes_state import SessionDB
 
-from . import hermes_tools  # noqa: F401  explicit tool registration (frozen builds)
 from .prompts import DEFAULT_SYSTEM_PROMPT
 from .session_stats import SessionStatsStore, SessionStatsTracker
 from .config import Config, enikk_home

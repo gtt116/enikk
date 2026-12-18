@@ -32,11 +32,10 @@ jobs:
     - name: Set up Python 3.12
       run: uv python install 3.12
 
-    - name: Create virtual environment
-      run: uv venv
-
     - name: Install dependencies
-      run: uv pip install -e ".[dev]"
+      run: |
+        .\scripts\fetch_hermes.ps1
+        uv sync --locked --extra dev --python 3.12
 
     - name: Run browser UI tests
       env:

@@ -99,7 +99,9 @@ def main():
         'win32event',     # pywin32
         'pywintypes',     # pywin32
         'pythoncom',      # pywin32
-        'aiohttp',        # imported in im_bridge
+        'aiohttp',        # imported by the Hermes QQ adapter
+        'dingtalk_stream',  # imported by the Hermes DingTalk adapter
+        'mcp',            # imported in mcp_server
         'croniter',       # imported in cron.store
         'pywebview',      # distribution name
         'webview',        # import name, collected via collect_all

@@ -13,7 +13,6 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from hermes_cli.auth import PROVIDER_REGISTRY
 from pydantic import BaseModel, Field, field_validator
 
 from .automation import Automation, CallHistory, create_automation_router
@@ -91,6 +90,8 @@ def create_app(
     *,
     service_only: bool = False,
 ) -> FastAPI:
+    from hermes_cli.auth import PROVIDER_REGISTRY
+
     app = FastAPI(
         title="Enikk API",
         description=__description__,
@@ -451,43 +452,25 @@ def create_app(
     @app.get("/api/config")
     def get_config():
         """Get current configuration."""
-        return eternity.config.to_dict()
+        data = eternity.config.to_dict()
+        if provider := PROVIDER_REGISTRY.get(data["model"]["provider"]):
+            data["model"]["provider"] = provider.id
+        return data
 
     @app.get("/api/providers")
     def list_providers():
         """List available providers from hermes-agent."""
-        providers = []
-        # Built-in providers with api_key auth only
-        for name, cfg in sorted(PROVIDER_REGISTRY.items()):
-            if cfg.auth_type != "api_key":
-                continue
-            # Note: hermes builtin 'alibaba' uses international dashscope (dashscope-intl.aliyuncs.com)
-            providers.append({
-                "name": name,
-                "display_name": name.replace("-", " ").title(),
+        providers = [
+            {
+                "name": cfg.id,
+                "display_name": cfg.name,
                 "base_url": cfg.inference_base_url or "",
                 "auth_type": cfg.auth_type,
                 "builtin": True,
-            })
-
-        # Add alibaba-cn (China region) after alibaba
-        alibaba_cn = {
-            "name": "alibaba-cn",
-            "display_name": "Alibaba Cn",
-            "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-            "auth_type": "api_key",
-            "builtin": True,
-        }
-        # Find position after alibaba
-        insert_pos = None
-        for i, p in enumerate(providers):
-            if p["name"] == "alibaba":
-                insert_pos = i + 1
-                break
-        if insert_pos is not None:
-            providers.insert(insert_pos, alibaba_cn)
-        else:
-            providers.append(alibaba_cn)
+            }
+            for name, cfg in sorted(PROVIDER_REGISTRY.items())
+            if name == cfg.id and cfg.auth_type == "api_key"
+        ]
 
         # Add Custom option at the end
         providers.append({

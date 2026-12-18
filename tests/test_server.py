@@ -53,6 +53,41 @@ class TestHealth:
         assert response.json() == {"status": "ok"}
 
 
+def test_providers_list_canonical_dashscope_regions_once(client):
+    from hermes_cli.auth import PROVIDER_REGISTRY
+
+    http, eternity = client
+    eternity.config.model.provider = "dashscope-cn"
+    response = http.get("/api/providers")
+    assert response.status_code == 200
+    providers = response.json()["providers"]
+    names = [row["name"] for row in providers]
+    assert len(names) == len(set(names))
+    assert "dashscope-cn" not in names and "alibaba-cloud-cn" not in names
+    assert names[-1] == "custom"
+    for row in providers[:-1]:
+        cfg = PROVIDER_REGISTRY[row["name"]]
+        assert row["name"] == cfg.id
+        assert row["display_name"] == cfg.name
+        assert cfg.auth_type == "api_key"
+    for name, host in [("alibaba", "dashscope-intl"), ("alibaba-cn", "dashscope")]:
+        row = providers[names.index(name)]
+        assert row["builtin"] is True
+        assert row["base_url"] == f"https://{host}.aliyuncs.com/compatible-mode/v1"
+    assert http.post("/api/providers").status_code == 405
+    assert "get" in http.get("/openapi.json").json()["paths"]["/api/providers"]
+
+
+def test_dashboard_resolves_saved_provider_alias_without_changing_config(client):
+    from enikk.config import Config
+
+    http, eternity = client
+    eternity.config = Config()
+    eternity.config.model.provider = "dashscope-cn"
+    assert http.get("/api/config").json()["model"]["provider"] == "alibaba-cn"
+    assert eternity.config.model.provider == "dashscope-cn"
+
+
 # ── Tests: Sessions list ────────────────────────────────────────────────
 
 class TestListSessions:

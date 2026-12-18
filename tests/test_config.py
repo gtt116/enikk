@@ -130,21 +130,27 @@ class TestModelConfigEffectiveProvider:
         )
         assert mc.effective_provider == "custom"
 
-    def test_alibaba_cn_with_api_key_routes_to_custom(self):
-        """When provider is 'alibaba-cn' with api_key, route through 'custom' path."""
-        mc = ModelConfig(
-            provider="alibaba-cn",
-            api_key="sk-test"
-        )
-        # alibaba-cn is not in hermes's PROVIDER_REGISTRY, so it must be
-        # routed as "custom" to avoid "unknown provider" warnings
-        assert mc.effective_provider == "custom"
+    @pytest.mark.parametrize("suffix", ["", "/"])
+    def test_alibaba_cn_with_api_key_uses_native_provider(self, suffix):
+        url = "https://dashscope.aliyuncs.com/compatible-mode/v1" + suffix
+        mc = ModelConfig(provider="alibaba-cn", api_key="sk-test", base_url=url)
+        assert mc.effective_provider == "alibaba-cn"
+        assert mc.effective_base_url == url
+
+    def test_alibaba_cn_custom_endpoint_keeps_explicit_credentials(self):
+        mc = ModelConfig(provider="alibaba-cn", api_key="sk-test", base_url="https://example.org/v1")
+        assert mc.effective_provider == "custom:alibaba-cn"
+        assert mc.effective_base_url == "https://example.org/v1"
 
     def test_alibaba_cn_without_api_key_preserved(self):
         """When provider is 'alibaba-cn' without api_key, preserve as-is."""
         mc = ModelConfig(provider="alibaba-cn")
-        # Without credentials, keep the provider name for potential future config
         assert mc.effective_provider == "alibaba-cn"
+
+    def test_dashscope_alias_uses_china_catalog(self):
+        mc = ModelConfig(provider="dashscope-cn", api_key="sk-test")
+        assert mc.effective_provider == "alibaba-cn"
+        assert mc.effective_base_url == "https://dashscope.aliyuncs.com/compatible-mode/v1"
 
 
 class TestModelConfigEffectiveBaseUrl:
@@ -186,6 +192,16 @@ class TestWorkspaceConfig:
 
 
 class TestFromYaml:
+    def test_preserve_local_hermes_network_settings_on_dashboard_save(self):
+        path = Config().config_path
+        security = {"fake_ip_ranges": ["198.18.0.0/16"], "allow_private_urls": False}
+        path.write_text(yaml.safe_dump({"security": security}), encoding="utf-8")
+        cfg = Config.from_yaml(str(path))
+        assert "security" not in cfg.to_dict()
+        cfg.update_from_dict({"language": "en", "security": {"allow_private_urls": True}})
+        cfg.save()
+        assert yaml.safe_load(path.read_text(encoding="utf-8"))["security"] == security
+
     def test_full(self):
         path = _write_yaml("""
 model:

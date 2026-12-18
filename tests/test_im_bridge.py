@@ -19,6 +19,18 @@ from enikk.im_bridge import IMBridge
 from enikk.controller import extract_image_path
 
 
+def test_bundled_hermes_adapters_load_without_connecting():
+    from gateway.config import Platform, PlatformConfig
+    from gateway.platforms.qqbot.adapter import check_qq_requirements
+    from plugins.platforms.dingtalk.adapter import dingtalk_deps_present
+
+    assert check_qq_requirements()
+    assert dingtalk_deps_present()
+    for platform in (Platform.QQBOT, Platform.DINGTALK):
+        adapter = IMBridge._create_adapter(platform, PlatformConfig(enabled=True))
+        assert adapter.platform == platform
+
+
 # ── Helpers ─────────────────────────────────────────────────────────────
 
 def _make_config(im_enabled=True, platform="dingtalk"):

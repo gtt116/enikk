@@ -24,20 +24,19 @@ jobs:
     - name: Set up Python ${{ matrix.python-version }}
       run: uv python install ${{ matrix.python-version }}
 
-    - name: Create virtual environment
-      run: uv venv
-
     - name: Install dependencies
-      run: uv pip install -e ".[dev]"
+      run: |
+        .\scripts\fetch_hermes.ps1
+        uv sync --locked --extra dev --python ${{ matrix.python-version }}
 
     - name: Run ruff linting
-      run: uv run ruff check .
+      run: uv run --no-sync ruff check .
 
     - name: Run mypy type checking
-      run: uv run mypy enikk/ tests/
+      run: uv run --no-sync mypy enikk/ tests/
 
     - name: Run HTML tag check
-      run: uv run python scripts/check_html.py enikk/static/index.html
+      run: uv run --no-sync python scripts/check_html.py enikk/static/index.html
 
     - name: Run tests
-      run: uv run pytest tests/ -v
+      run: uv run --no-sync pytest tests/ -v

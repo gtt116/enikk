@@ -67,7 +67,7 @@
               <label class="block text-xs text-gray-500 mb-1" x-text="t('config.provider')"></label>
               <select x-model="config.model.provider" @change="onProviderChange()" class="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent">
                 <template x-for="p in providers" :key="p.name">
-                  <option :value="p.name" x-text="p.display_name"></option>
+                  <option :value="p.name" :selected="p.name === config?.model?.provider" x-text="p.display_name"></option>
                 </template>
               </select>
             </div>
