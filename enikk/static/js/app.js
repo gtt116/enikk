@@ -522,6 +522,8 @@ function chatApp() {
     switchToService() {
       this.serviceTooltip = false;
       if (this.sidebarView === 'service') return;
+      // A late first session must not override the user's choice of dashboard.
+      this._sessionAutoSelected = true;
       this._serviceTrigger = document.activeElement;
       this.serviceReturnView = this.sidebarView;
       this._clearCronTimer();

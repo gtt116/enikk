@@ -83,6 +83,36 @@ def test_service_dashboard_uses_main_view_and_preserves_draft(ui_page):
     assert ui_page.evaluate("history.length") == history_length
 
 
+@pytest.mark.parametrize("tab", ["IM", "Cron"])
+def test_first_background_session_keeps_service_preview_open(ui_page, tab):
+    ui_page.route("**/api/service/windows", lambda route: route.fulfill(json={"ok": True, "result": {
+        "windows": [{"title": "Notes", "exe": "notes.exe", "hwnd": "42"}],
+    }}))
+    sidebar = ui_page.locator("#sidebar")
+    sidebar.get_by_role("button", name=tab, exact=True).click()
+    ui_page.get_by_role("button", name="Open dashboard", exact=True).click()
+    frame = ui_page.frame_locator("#main-content iframe")
+    frame.get_by_role("button", name="Window preview").click()
+    search = frame.get_by_role("searchbox")
+    search.fill("notes.exe")
+    frame.get_by_role("button", name="Notes notes.exe").click()
+
+    # Let the next session poll populate the sidebar while the preview is in use.
+    session_id = "im-first" if tab == "IM" else "cron_first_1"
+    ui_page.route("**/api/sessions?*", lambda route: route.fulfill(json=[{
+        "id": session_id, "title": "Background task", "started_at": 1700000000,
+        "is_im": tab == "IM", "is_cron": tab == "Cron",
+    }]))
+    session = sidebar.get_by_text("Background task", exact=True)
+    expect(session).to_be_visible()
+    expect(search).to_have_value("notes.exe")
+    expect(frame.get_by_role("heading", name="Notes")).to_be_visible()
+
+    session.click()
+    expect(ui_page.locator("#main-content iframe")).to_have_count(0)
+    assert ui_page.url.endswith(f"?session={session_id}")
+
+
 def test_service_view_returns_to_previous_page_and_keeps_sidebar_usable(ui_page):
     sidebar = ui_page.locator("#sidebar")
     main = ui_page.locator("#main-content")
