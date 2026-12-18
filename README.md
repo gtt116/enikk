@@ -118,11 +118,13 @@ https://github.com/user-attachments/assets/9ac22c98-672d-4652-9f17-258476152cc2
 
 Keep Enikk running so an external agent or script can find and capture windows, recognize text and UI elements, and send mouse and keyboard input. The caller decides what to do next. Run both under the same Windows user in the same unlocked desktop session.
 
+In the desktop app, choose **Open dashboard** on the **Desktop service** card or click **API** in the bottom status bar. The **Use Enikk as a Skill** tab links to the setup guide and lets you copy the CLI command or MCP configuration. **Recent calls** shows the last 100 automation calls since startup. **Window preview** lets you inspect a window.
+
 ### Run the service only
 
 The desktop launcher starts the service alongside the dashboard. To start the service without opening a desktop window, run `.\enikk.exe --service-only` from the installation folder. From source, run `python -m enikk --service-only`.
 
-Open the local URL printed at startup to copy the CLI command or MCP configuration, preview a window, and inspect the last 100 automation calls received by the service. The call history resets when the service restarts.
+Open the local URL printed at startup to use the same service dashboard in your browser.
 
 If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
 

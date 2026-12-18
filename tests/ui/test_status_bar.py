@@ -43,6 +43,7 @@ def test_service_indicator_is_no_longer_in_the_sidebar(ui_page):
 def test_service_indicator_tooltip_explains_service_mode(ui_page):
     _indicator(ui_page).hover()
     expect(ui_page.get_by_text(SERVICE_READY_TIP)).to_be_visible()
+    expect(ui_page.get_by_text("Click to open the service dashboard")).to_be_visible()
     expect(ui_page.get_by_test_id("status-service-dot")).to_have_class(GREEN_DOT)
 
 
@@ -60,6 +61,9 @@ def test_service_indicator_reports_disabled_service(ui_page):
     expect(indicator).to_be_visible()
     expect(ui_page.get_by_test_id("status-service-label")).to_have_text("API")
     expect(ui_page.get_by_test_id("status-service-dot")).to_have_class(GRAY_DOT)
+    expect(indicator).to_be_disabled()
+    expect(ui_page.get_by_role("button", name="Open dashboard", exact=True)).not_to_be_visible()
 
     indicator.hover()
     expect(ui_page.get_by_text(SERVICE_OFF_TIP)).to_be_visible()
+    expect(ui_page.get_by_text("Click to open the service dashboard")).not_to_be_visible()

@@ -98,16 +98,15 @@ def create_app(
         version=__version__,
     )
 
-    if service_only:
+    if service_only or automation is not None:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     if automation is not None:
         if automation_token is None:
             raise ValueError("An automation token is required.")
-        history = CallHistory() if service_only else None
+        history = CallHistory()
         app.include_router(create_automation_router(automation, automation_token, history), prefix="/api")
-        if history is not None:
-            app.include_router(create_service_ui_router(automation, history, eternity.config.language), prefix="/api/service")
+        app.include_router(create_service_ui_router(automation, history, eternity.config.language), prefix="/api/service")
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.is_dir():

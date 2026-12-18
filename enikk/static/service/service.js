@@ -17,10 +17,7 @@ function serviceApp() {
   return {
     lang: currentLang,
     dark: document.documentElement.classList.contains('dark'),
-    view: 'calls',
-    connection: 'cli',
-    cliGuide: 'https://github.com/gtt116/enikk#set-up-the-enikk-skill-for-an-external-agent',
-    mcpGuide: 'https://github.com/gtt116/enikk#connect-a-local-mcp-host',
+    view: 'connect',
     status: null,
     calls: [],
     version: '',
@@ -81,9 +78,10 @@ function serviceApp() {
 
     toggleTheme() {
       this.dark = !this.dark;
-      document.documentElement.classList.toggle('dark', this.dark);
       localStorage.setItem('enikk-dark', this.dark ? '1' : '0');
     },
+
+    get offline() { return this.statusLoaded && !this.status; },
 
     get desktopAvailable() { return Boolean(this.status?.desktop_available); },
 
@@ -105,12 +103,22 @@ function serviceApp() {
       return ['&', quote(this.status.command), ...parameters].join(' ');
     },
 
-    get connectionText() {
-      if (!this.status) return '';
-      if (this.connection === 'cli') return this.powershellCommand(['windows', 'list']);
-      return JSON.stringify({ mcpServers: { enikk: {
+    get connectionMethods() {
+      const enikk = this.status && {
         command: this.status.command, args: [...this.status.args, 'mcp'],
-      } } }, null, 2);
+      };
+      return [
+        {
+          name: 'CLI', text: this.powershellCommand(['windows', 'list']),
+          hint: 'service.cli_hint', guide: 'service.cli_guide',
+          url: 'https://github.com/gtt116/enikk#set-up-the-enikk-skill-for-an-external-agent',
+        },
+        {
+          name: 'MCP', text: enikk ? JSON.stringify({ mcpServers: { enikk } }, null, 2) : '',
+          hint: 'service.mcp_hint', guide: 'service.mcp_guide',
+          url: 'https://github.com/gtt116/enikk#connect-a-local-mcp-host',
+        },
+      ];
     },
 
     get previewCommand() {
@@ -134,7 +142,6 @@ function serviceApp() {
 
     emptyCallsLabel() {
       if (!this.statusLoaded) return this.tr('service.loading');
-      if (!this.status) return this.tr('service.offline');
       return this.tr(this.failuresOnly ? 'service.no_failures' : 'service.no_calls');
     },
 

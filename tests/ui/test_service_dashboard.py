@@ -1,7 +1,8 @@
-"""Service-only dashboard with a real local server and simulated desktop results."""
+"""Shared service dashboard with a real local server and simulated desktop results."""
 from __future__ import annotations
 
 import base64
+import re
 from io import BytesIO
 
 import pytest
@@ -24,6 +25,35 @@ def _status(page, *, calls=(), desktop_available=True):
     }}))
 
 
+def test_service_tabs_match_sidebar_underline_without_repeating_titles(ui_page):
+    ui_page.route("**/api/service/windows", lambda route: route.fulfill(
+        json={"ok": True, "result": {"windows": []}},
+    ))
+    chat = ui_page.get_by_role("button", name="Chat", exact=True)
+    expect(chat).to_have_attribute("aria-pressed", "true")
+    chat.evaluate("el => Promise.all(el.getAnimations().map(animation => animation.finished))")
+    accent = chat.evaluate("el => getComputedStyle(el).borderBottomColor")
+    ui_page.get_by_test_id("status-service").click()
+    frame = ui_page.frame_locator("#main-content iframe")
+    for first, second in [
+        ("Use Enikk as a Skill", "Recent calls"), ("Recent calls", "Window preview"),
+        ("Window preview", "Use Enikk as a Skill"),
+    ]:
+        active = frame.get_by_role("button", name=first, exact=True)
+        other = frame.get_by_role("button", name=second, exact=True)
+        expect(frame.get_by_text(first, exact=True)).to_have_count(1)
+        expect(active).to_have_css("border-bottom-width", "2px")
+        expect(active).to_have_css("border-bottom-color", accent)
+        expect(active).to_have_css("border-top-width", "0px")
+        expect(active).to_have_css("border-radius", "0px")
+        other.click()
+        expect(other).to_have_css("border-bottom-color", accent)
+        expect(active).to_have_css("border-bottom-color", "rgba(0, 0, 0, 0)")
+    expect(frame.get_by_test_id("service-window-preview")).not_to_be_visible()
+    expect(frame.get_by_role("heading", name="CLI", exact=True)).to_be_visible()
+    expect(frame.get_by_role("heading", name="MCP", exact=True)).to_be_visible()
+
+
 def test_service_home_shows_cli_and_mcp_setup(browser_page, ui_base_url):
     page = browser_page
     page.add_init_script("""
@@ -35,16 +65,38 @@ def test_service_home_shows_cli_and_mcp_setup(browser_page, ui_base_url):
     expect(page.get_by_test_id("service-dashboard")).to_be_visible()
     expect(page.get_by_role("heading", name="Desktop service")).to_be_visible()
     expect(page.get_by_test_id("mode-home")).to_have_count(0)
-    panel = page.get_by_role("complementary", name="Connect to Enikk")
-    expect(panel.locator("code")).to_contain_text("windows list")
-    expect(panel.locator("code")).to_contain_text("--home-dir")
-    page.get_by_role("button", name="MCP", exact=True).click()
-    expect(panel.locator("code")).to_contain_text('"mcpServers"')
-    panel.get_by_role("button", name="Copy").click()
+    calls = page.get_by_role("region", name="Recent calls")
+    panel = page.get_by_role("region", name="Use Enikk as a Skill")
+    connect = page.get_by_role("button", name="Use Enikk as a Skill", exact=True)
+    expect(page.get_by_role("navigation").get_by_role("button")).to_have_text(
+        ["Use Enikk as a Skill", "Recent calls", "Window preview"]
+    )
+    expect(connect).to_have_attribute("aria-pressed", "true")
+    expect(calls).not_to_be_visible()
+    expect(panel).to_be_visible()
+    cli = panel.get_by_role("region", name="CLI", exact=True)
+    mcp = panel.get_by_role("region", name="MCP", exact=True)
+    expect(cli.locator("code")).to_be_visible()
+    expect(mcp.locator("code")).to_be_visible()
+    expect(cli.locator("code")).to_contain_text("windows list")
+    expect(cli.locator("code")).to_contain_text("--home-dir")
+    expect(mcp.locator("code")).to_contain_text('"mcpServers"')
+    expect(cli.get_by_role("link")).to_have_attribute("href", re.compile("#set-up-the-enikk-skill-for-an-external-agent$"))
+    expect(mcp.get_by_role("link")).to_have_attribute("href", re.compile("#connect-a-local-mcp-host$"))
+    cli.get_by_role("button", name="Copy").click()
     expect(page.get_by_role("status")).to_have_text("Copied")
+    assert page.evaluate("window.copiedText") == cli.locator("code").text_content()
+    mcp.get_by_role("button", name="Copy").click()
+    assert page.evaluate("window.copiedText") == mcp.locator("code").text_content()
     copied = page.evaluate("JSON.parse(window.copiedText).mcpServers.enikk")
     assert copied["args"][-1] == "mcp"
     assert copied["command"].endswith("python.exe")
+    page.get_by_role("button", name="Recent calls", exact=True).click()
+    expect(panel).not_to_be_visible()
+    expect(calls).to_be_visible()
+    connect.click()
+    expect(cli.locator("code")).to_be_visible()
+    expect(mcp.locator("code")).to_be_visible()
     expect(page.get_by_test_id("status-bar").get_by_text("OCR", exact=True)).to_be_visible()
 
 
@@ -57,13 +109,35 @@ def test_service_history_filters_failures_and_reports_locked_desktop(browser_pag
          "duration_ms": 15, "error_code": None},
     ])
     page.goto(ui_base_url)
-    expect(page.get_by_test_id("service-desktop")).to_contain_text("unlock the desktop session")
+    page.get_by_role("button", name="Recent calls", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("unlock the desktop session")
     table = page.get_by_role("table")
     expect(table.get_by_role("row")).to_have_count(3)
+    # A 720px desktop window leaves 464px beside the default sidebar.
+    page.set_viewport_size({"width": 464, "height": 800})
+    assert table.evaluate("el => el.offsetWidth <= el.parentElement.clientWidth")
     page.get_by_role("checkbox", name="Failures only").check()
     expect(table.get_by_role("row")).to_have_count(2)
     expect(table.get_by_text("Outcome uncertain", exact=True)).to_be_visible()
     expect(table.get_by_text("Take a fresh screenshot", exact=False)).to_be_visible()
+
+
+def test_offline_status_is_visible_once_on_each_service_tab(browser_page, ui_base_url):
+    page = browser_page
+    page.route("**/api/service", lambda route: route.abort())
+    page.route("**/api/service/windows", lambda route: route.abort())
+    page.goto(f"{ui_base_url}?lang=en")
+    offline = page.get_by_text("Could not connect to the local Enikk service.", exact=True).filter(visible=True)
+    expect(offline).to_have_count(1)
+    for method in ("CLI", "MCP"):
+        section = page.get_by_role("region", name=method, exact=True)
+        expect(section.get_by_role("button", name="Copy")).to_be_disabled()
+    page.get_by_role("button", name="Recent calls", exact=True).click()
+    expect(offline).to_have_count(1)
+    expect(page.get_by_text("No external calls yet.", exact=False)).not_to_be_visible()
+    page.get_by_role("button", name="Window preview").click()
+    expect(page.get_by_role("button", name="Refresh windows")).to_be_enabled()
+    expect(offline).to_have_count(1)
 
 
 def test_window_preview_filters_captures_and_shows_ocr_boxes(browser_page, ui_base_url):
@@ -87,7 +161,8 @@ def test_window_preview_filters_captures_and_shows_ocr_boxes(browser_page, ui_ba
     page.get_by_role("searchbox", name="Filter by window or process").fill("notes.exe")
     expect(page.get_by_role("button", name="Viewer viewer.exe")).to_have_count(0)
     page.get_by_role("button", name="Notes notes.exe").click()
-    preview = page.get_by_test_id("service-window-preview")
+    preview = page.get_by_role("region", name="Window preview")
+    expect(preview.get_by_role("heading", name="Notes")).to_be_visible()
     expect(preview.locator("code")).to_contain_text(f"observe --hwnd {LARGE_HWND}")
     expect(preview.get_by_text("Capturing may bring this window to the foreground.")).to_be_visible()
     with page.expect_request(lambda request: request.url.endswith(f"/{LARGE_HWND}/preview")) as request_info:

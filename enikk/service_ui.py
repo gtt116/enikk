@@ -1,4 +1,4 @@
-"""Browser endpoints for Enikk's service-only dashboard."""
+"""Browser endpoints shared by the desktop and standalone service dashboards."""
 from __future__ import annotations
 
 import os
@@ -16,7 +16,7 @@ from .version import __version__
 
 
 def _require_local_browser(request: Request, response: Response, x_enikk_webui: str = Header("")) -> None:
-    # The service-only app also constrains the Host header. A foreign site cannot
+    # The app also constrains the Host header. A foreign site cannot
     # add this header without a CORS preflight, which the app does not allow.
     if x_enikk_webui != "1" or request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
         raise AutomationError("AUTH_FAILED", "Open the local Enikk dashboard to use this endpoint.")

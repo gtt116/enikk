@@ -53,7 +53,11 @@ function chatApp() {
     appVersion: '',
     serviceStatus: { enabled: false },
     updateInfo: null,  // {version, release_notes, html_url, download_url} or null
-    sidebarView: 'chat',  // 'chat' | 'skills' | 'cron' | 'memory' | 'debug'
+    sidebarView: 'chat',  // 'chat' | 'skills' | 'cron' | 'memory' | 'debug' | 'service'
+    serviceReturnView: 'chat',
+    get contentView() {
+      return this.sidebarView === 'service' ? this.serviceReturnView : this.sidebarView;
+    },
     skills: [],          // tree structure from /api/skills
     selectedSkill: null, // {path, name, content} or null
     selectedFile: 'SKILL.md',  // currently viewed file within the skill
@@ -513,6 +517,22 @@ function chatApp() {
         }
         return item;
       });
+    },
+
+    switchToService() {
+      this.serviceTooltip = false;
+      if (this.sidebarView === 'service') return;
+      this._serviceTrigger = document.activeElement;
+      this.serviceReturnView = this.sidebarView;
+      this._clearCronTimer();
+      this.sidebarView = 'service';
+      this.$nextTick(() => this.$refs.serviceBack?.focus());
+    },
+
+    returnFromService() {
+      if (this.serviceReturnView === 'cron') this.switchToCron();
+      else this.sidebarView = this.serviceReturnView;
+      this.$nextTick(() => this._serviceTrigger?.focus({ preventScroll: true }));
     },
 
     switchToMemory() {

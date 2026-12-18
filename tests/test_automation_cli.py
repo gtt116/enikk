@@ -450,7 +450,7 @@ def test_capture_attempts_activation_and_requires_a_foreground_client_area(servi
 
     controller.window.force_foreground.side_effect = activate
     app = create_app(Mock(), automation=service, automation_token=TOKEN)
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1")
     response = client.post("/api/observe/capture", json={"hwnd": 42}, headers=headers())
     controller.window.force_foreground.assert_called_once_with(42)
     controller.ui_parser.parse.assert_not_called()
@@ -523,7 +523,7 @@ def test_service_only_flag_parses_without_starting_a_command():
 def test_automation_status_reports_enabled_and_disabled(service):
     from enikk.server import create_app
 
-    enabled = TestClient(create_app(Mock(), automation=service, automation_token=TOKEN))
+    enabled = TestClient(create_app(Mock(), automation=service, automation_token=TOKEN), base_url="http://localhost")
     assert enabled.get("/api/automation/status").json() == {"enabled": True}
 
     disabled = TestClient(create_app(Mock()))
