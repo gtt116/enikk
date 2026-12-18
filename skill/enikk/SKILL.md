@@ -9,13 +9,13 @@ Run Enikk in the same unlocked interactive Windows session as the CLI.
 
 ## Find Enikk
 
-Use the full path to the running `enikk.exe` for CLI commands. Find it in PowerShell.
+Use the full path to the Enikk CLI. If Enikk is running from an installed executable, you can find it in PowerShell.
 
 ```powershell
 Get-Process -Name enikk -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique
 ```
 
-The one-click installer also reports the full path. Run `windows list` with the matching executable.
+The one-click installer also reports the full path. Try `windows list` even when the builds differ.
 The following command uses the default installation directory.
 
 ```powershell
@@ -87,6 +87,8 @@ and verify whether the app accepted each input. `type-text` replaces the clipboa
 the target to accept paste. The `interception` backend requires its optional driver and DLL.
 
 ## Failures
+
+If an old CLI reports `VERSION_MISMATCH` and asks for an exact build, try an updated CLI or the command shown in **Desktop service → Use Enikk as a Skill**. Verify with `windows list`. There is no need to check out another revision or restart a live desktop service just to match a build number. If the error identifies an unsupported command or protocol, report the missing support and the suggested update.
 
 On `ACTION_UNCERTAIN`, a lost response, or an interrupted input, stop and observe. A new
 frame may be insufficient to verify a non-idempotent action. Never retry the input automatically.

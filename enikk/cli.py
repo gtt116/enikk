@@ -58,6 +58,7 @@ def parser() -> Parser:
     listing.add_argument("--exe", default="")
     observe = groups.add_parser("observe", allow_abbrev=False)
     observe.set_defaults(command="analyze")
+    observe.add_argument("legacy_mode", nargs="?", choices=("analyze", "capture"), help=argparse.SUPPRESS)
     observe.add_argument("--hwnd", required=True, type=_integer(1, 2**64 - 1))
     observe.add_argument("--image-out", help="Save the captured frame as a JPEG")
     observe.add_argument("--no-analyze", action="store_const", const="capture", dest="command",
@@ -94,10 +95,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     if getattr(args, "command", None) == "hotkey" and len(args.key) < 2:
         raise InvalidArgument("A hotkey requires at least two --key arguments.")
     if args.group == "observe":
+        legacy_mode = vars(args).pop("legacy_mode")
+        if legacy_mode == "analyze" and args.command == "capture":
+            raise InvalidArgument("observe analyze conflicts with --no-analyze.")
+        if legacy_mode:
+            args.command = legacy_mode
         if args.image_out == "":
             raise InvalidArgument("--image-out requires a file path.")
         if args.command == "capture" and args.image_out is None:
-            raise InvalidArgument("--no-analyze requires --image-out.")
+            raise InvalidArgument("Capture without analysis requires --image-out.")
     return args
 
 

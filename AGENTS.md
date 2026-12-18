@@ -45,6 +45,12 @@ Every change that adds or alters behavior must ship with tests. A feature PR wit
   `--service-only` skips the desktop mutex and refuses to start only when its own home already has a live automation runtime file (`ENIKK_UNAVAILABLE`, code 2), so a test service with a fresh home can run beside the desktop app. The input lock is per process, so still make sure no other automation drives the same desktop while an e2e run is in progress.
 - `ruff`, `mypy`, and `pytest` must all pass locally and in CI on Python 3.11 and 3.12.
 
+## CLI compatibility
+
+- Use best-effort compatibility for the CLI, MCP adapter, and desktop service. Preserve existing commands, defaults, and response fields. Prefer additive changes and keep older protocol revisions usable whenever their behavior can be preserved.
+- Choose a shared automation protocol independently of product versions and git hashes. Use the original protocol for peers that predate negotiation. Report the unsupported protocol or operation and a recovery step when there is no safe equivalent.
+- Keep authentication, process identity, Windows session, and target checks intact. Never replay an input to test compatibility. Cover mixed builds, legacy peers, and genuinely incompatible requests in regression tests.
+
 ## Branches, PRs, CI
 
 - `main` is protected (3 required status checks: CI 3.11, CI 3.12, Build). All changes go through pull requests, typically from `codex/`-prefixed branches.

@@ -10,9 +10,27 @@ from select import select
 from time import monotonic
 from urllib.parse import urlencode
 
-from .automation_runtime import AutomationError, discover, require_interactive_desktop, session_id
+from .automation_runtime import (
+    LEGACY_PROTOCOL, SUPPORTED_PROTOCOLS, AutomationError, discover, require_interactive_desktop, session_id,
+)
 from .config import enikk_home
 from .version import __version__
+
+
+def _select_protocol(runtime: dict) -> int:
+    advertised = runtime.get("protocols", [LEGACY_PROTOCOL])
+    # Ignore unknown entries when a usable protocol is also advertised.
+    offered = {p for p in advertised if type(p) is int and p > 0} if isinstance(advertised, list) else set()
+    if not offered:
+        raise AutomationError("VERSION_MISMATCH", "Enikk advertised no valid automation protocols. Update the service.")
+    common = offered.intersection(SUPPORTED_PROTOCOLS)
+    if not common:
+        raise AutomationError(
+            "VERSION_MISMATCH",
+            f"No shared automation protocol. Client supports {list(SUPPORTED_PROTOCOLS)}, "
+            f"service supports {sorted(offered)}. Update the older client or service.",
+        )
+    return max(common)
 
 
 def http_request(group: str, command: str, params: dict) -> tuple[str, str, dict | None]:
@@ -86,8 +104,13 @@ class AutomationClient:
             self.close()
             self._needs_window_list = self._instance is not None
             self._instance = instance
-        if runtime["version"] != __version__:
-            raise AutomationError("VERSION_MISMATCH", "Restart Enikk with the client's version.")
+        protocol = _select_protocol(runtime)
+        # Legacy daemons require their own published build identifier in this header.
+        version = __version__
+        if "protocols" not in runtime:
+            legacy_version = runtime["version"]
+            if legacy_version.isascii() and legacy_version.isprintable() and legacy_version.strip():
+                version = legacy_version
         session = require_interactive_desktop()
         try:
             server_session = session_id(runtime["pid"])
@@ -115,11 +138,19 @@ class AutomationClient:
             connection.request(
                 method, endpoint, body=json.dumps(body) if body is not None else None,
                 headers={"Authorization": f"Bearer {runtime['token']}", "Content-Type": "application/json",
-                         "X-Enikk-Version": __version__, "X-Enikk-Pid": str(runtime["pid"]),
+                         "X-Enikk-Version": version, "X-Enikk-Protocol": str(protocol),
+                         "X-Enikk-Pid": str(runtime["pid"]),
                          "X-Enikk-Session": str(session), "X-Enikk-Timeout": str(remaining)},
             )
             with connection.getresponse() as received:
                 response = json.loads(received.read())
+                # FastAPI rejects an unknown route or method before invoking a handler.
+                if (received.status == 404 and response == {"detail": "Not Found"}
+                        or received.status == 405 and response == {"detail": "Method Not Allowed"}):
+                    raise AutomationError(
+                        "VERSION_MISMATCH",
+                        f"The running Enikk service does not support {group} {command}. Update the service.",
+                    )
             if not isinstance(response, dict) or type(response.get("ok")) is not bool:
                 raise ValueError("Invalid response envelope")
             if response["ok"]:

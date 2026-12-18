@@ -80,6 +80,8 @@ def test_runtime_round_trip_and_rejects_unprotected_copy(tmp_path):
     publish(path, 12345, TOKEN, __version__)
     runtime = discover(path)
     assert (runtime["pid"], runtime["port"], runtime["token"]) == (os.getpid(), 12345, TOKEN)
+    assert runtime["version"] == __version__
+    assert runtime["protocols"] == [1]
 
     unprotected = tmp_path / "unprotected.json"
     unprotected.write_bytes(path.read_bytes())
@@ -97,7 +99,23 @@ def test_discovery_rejects_stale_pid(tmp_path):
         discover(path)
 
 
-def test_endpoint_checks_auth_version_and_session_before_input(service):
+@pytest.mark.parametrize("extra", [
+    {"X-Enikk-Version": "0.15.0"},
+    {"X-Enikk-Version": "0.17.0+3.gabcdef0", "X-Enikk-Protocol": "1"},
+    {"X-Enikk-Version": "", "X-Enikk-Protocol": "1"},
+])
+def test_endpoint_accepts_legacy_and_negotiated_clients_from_other_builds(service, extra):
+    app = FastAPI()
+    app.include_router(automation.create_automation_router(service, TOKEN), prefix="/api")
+    response = TestClient(app).post(
+        "/api/action/press-key", json={"hwnd": 42, "key": "enter"},
+        headers=headers(**extra),
+    )
+    assert response.json() == {"ok": True, "result": {"hwnd": 42, "action": "press-key"}}
+    service.controller.input.press_key.assert_called_once()
+
+
+def test_endpoint_checks_auth_protocol_and_session_before_input(service):
     app = FastAPI()
     app.include_router(automation.create_automation_router(service, TOKEN), prefix="/api")
     client = TestClient(app)
@@ -107,9 +125,14 @@ def test_endpoint_checks_auth_version_and_session_before_input(service):
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "AUTH_FAILED"
 
-    for bad, code in [({"X-Enikk-Version": "wrong"}, "VERSION_MISMATCH"),
+    for bad, code in [({"X-Enikk-Protocol": "2"}, "VERSION_MISMATCH"),
+                      ({"X-Enikk-Protocol": ""}, "VERSION_MISMATCH"),
+                      ({"X-Enikk-Protocol": "wrong"}, "VERSION_MISMATCH"),
+                      ({"X-Enikk-Version": ""}, "VERSION_MISMATCH"),
+                      ({"X-Enikk-Pid": "0"}, "ENIKK_UNAVAILABLE"),
                       ({"X-Enikk-Session": "0"}, "SESSION_UNAVAILABLE")]:
         response = client.post("/api/action/press-key", json=params, headers=headers(**bad))
+        assert response.status_code == 400
         assert response.json()["error"]["code"] == code
     service.controller.input.press_key.assert_not_called()
 
@@ -124,6 +147,12 @@ def test_window_filters_apply_together(service):
     result = execute(service, payload("windows", "list", "--title", "game", "--exe", "GAME.EXE"))
     assert result == {"windows": windows[:1]}
     assert execute(service, payload("windows", "list")) == {"windows": windows}
+
+
+@pytest.mark.parametrize(("legacy", "flags"), [("analyze", []), ("capture", ["--no-analyze"])])
+def test_legacy_observe_syntax_maps_to_the_current_request(legacy, flags):
+    options = ["--hwnd", "42", "--image-out", "shot.jpeg"]
+    assert parse_args(["observe", legacy, *options]) == parse_args(["observe", *flags, *options])
 
 
 def test_observe_analyzes_the_saved_frame_by_default_and_can_skip_recognition(service, tmp_path):

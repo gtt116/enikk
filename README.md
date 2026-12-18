@@ -128,6 +128,8 @@ Open the local URL printed at startup to use the same service dashboard in your 
 
 If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
 
+The CLI and MCP adapter work across Enikk builds that share an automation protocol. If an older CLI asks you to restart Enikk solely because the builds differ, use an updated CLI and run `windows list` again. You can leave the desktop service running.
+
 <a name="set-up-the-enikk-cli-skill-for-an-external-agent"></a>
 
 ### Set up the Enikk Skill for an external agent

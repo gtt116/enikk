@@ -22,7 +22,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .automation_runtime import AutomationError, require_interactive_desktop
+from .automation_runtime import LEGACY_PROTOCOL, SUPPORTED_PROTOCOLS, AutomationError, require_interactive_desktop
 from .automation_schema import (
     CaptureRequest, ClickRequest, HotkeyRequest, KeyRequest, ObservationRequest,
     PointRequest, ScrollRequest, SwipeRequest, TextRequest, WindowFilters,
@@ -31,7 +31,6 @@ from .cli import InvalidArgument
 from .game.input_errors import InputNotSent
 from .game.interception import InterceptionUnavailable
 from .game.window import Region
-from .version import __version__
 
 if TYPE_CHECKING:
     from .controller import AppController
@@ -290,6 +289,7 @@ def create_automation_router(automation: Automation, token: str, history: CallHi
     def authenticate(
         request: Request,
         x_enikk_version: str = Header(""),
+        x_enikk_protocol: str | None = Header(None),
         x_enikk_pid: str = Header(""),
         x_enikk_session: str = Header(""),
         x_enikk_timeout: str = Header("120"),
@@ -302,8 +302,16 @@ def create_automation_router(automation: Automation, token: str, history: CallHi
             raise AutomationError("AUTH_FAILED", "Invalid automation credentials.")
         if history is not None:
             request.state.automation_history = history
-        if x_enikk_version != __version__:
-            raise AutomationError("VERSION_MISMATCH", "Restart Enikk with the CLI's version.")
+        if x_enikk_protocol is None:
+            if not x_enikk_version.strip():
+                raise AutomationError("VERSION_MISMATCH", "Supply X-Enikk-Protocol or the legacy X-Enikk-Version header.")
+            x_enikk_protocol = str(LEGACY_PROTOCOL)
+        if x_enikk_protocol not in map(str, SUPPORTED_PROTOCOLS):
+            raise AutomationError(
+                "VERSION_MISMATCH",
+                f"Unsupported automation protocol. This service accepts {list(SUPPORTED_PROTOCOLS)}. "
+                "Use a supported protocol or update the service.",
+            )
         if x_enikk_pid != str(os.getpid()):
             raise AutomationError("ENIKK_UNAVAILABLE", "The Enikk process has changed.")
         try:
