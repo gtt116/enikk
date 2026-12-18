@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from .automation import Automation, CallHistory, create_automation_router
-from .config import enikk_home
+from .config import ModelConfig, enikk_home
 from . import telemetry
 from .cron import create_job as cron_create, list_jobs as cron_list, get_job as cron_get
 from .cron import update_job as cron_update, remove_job as cron_remove
@@ -658,61 +658,42 @@ def create_app(
 
 
     @app.post("/api/model/test")
-    async def test_model_connection(req: dict):
+    def test_model_connection(req: dict):
         """Test LLM API connection with given credentials."""
-        api_key = req.get("api_key", "")
-        model_name = req.get("default", "")
-        base_url = req.get("base_url", "")
-        provider = req.get("provider", "")
+        model = ModelConfig(
+            api_key=req.get("api_key", ""), default=req.get("default", ""),
+            base_url=req.get("base_url", ""), provider=req.get("provider", ""),
+        )
 
-        if not api_key:
+        if not model.api_key:
             return {"status": "failed", "message": "API Key is required"}
-        if not model_name:
+        if not model.default:
             return {"status": "failed", "message": "Model name is required"}
 
         try:
-            # Detect API mode based on provider and base_url
-            api_mode = "chat_completions"  # default
-
-            # Check if it's Anthropic Messages API
-            if provider == "anthropic" or base_url.rstrip("/").endswith("/anthropic"):
-                api_mode = "anthropic_messages"
-
+            api_mode = model.effective_api_mode
+            base_url = model.effective_base_url or None
             if api_mode == "anthropic_messages":
-                try:
-                    from anthropic import AsyncAnthropic
-                except ImportError:
-                    return {"status": "failed", "message": "anthropic package not installed"}
+                from agent.anthropic_adapter import build_anthropic_client
 
-                anthropic_client = AsyncAnthropic(
-                    api_key=api_key,
-                    base_url=base_url if base_url else None,
-                )
+                with build_anthropic_client(model.api_key, base_url=base_url) as anthropic_client:
+                    anthropic_client.messages.create(
+                        model=model.default, max_tokens=1, messages=[{"role": "user", "content": "Hi"}],
+                    )
+            elif api_mode in (None, "chat_completions", "codex_responses"):
+                from openai import OpenAI
 
-                await anthropic_client.messages.create(
-                    model=model_name,
-                    max_tokens=1,
-                    messages=[{"role": "user", "content": "Hi"}],
-                )
+                with OpenAI(api_key=model.api_key, base_url=base_url) as openai_client:
+                    if api_mode == "codex_responses":
+                        openai_client.responses.create(model=model.default, input="Hi", max_output_tokens=16)
+                    else:
+                        openai_client.chat.completions.create(
+                            model=model.default, messages=[{"role": "user", "content": "Hi"}], max_tokens=1,
+                        )
             else:
-                # OpenAI Chat Completions API (most providers)
-                try:
-                    from openai import AsyncOpenAI
-                except ImportError:
-                    return {"status": "failed", "message": "openai package not installed"}
+                return {"status": "failed", "message": f"Unsupported API mode for connection test: {api_mode}"}
 
-                openai_client = AsyncOpenAI(
-                    api_key=api_key,
-                    base_url=base_url if base_url else None,
-                )
-
-                await openai_client.chat.completions.create(
-                    model=model_name,
-                    messages=[{"role": "user", "content": "Hi"}],
-                    max_tokens=1,
-                )
-
-            return {"status": "success", "message": f"Connected to {model_name}"}
+            return {"status": "success", "message": f"Connected to {model.default}"}
         except Exception as e:
             return {"status": "failed", "message": str(e)}
 

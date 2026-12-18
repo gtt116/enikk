@@ -103,6 +103,18 @@ class ModelConfig:
         provider = PROVIDER_REGISTRY.get(self.provider)
         return (provider.inference_base_url or "") if provider else ""
 
+    @property
+    def effective_api_mode(self) -> str | None:
+        """Resolve the wire protocol from Hermes' endpoint rules and local provider profiles."""
+        from hermes_cli.providers import host_mandated_api_mode
+        from providers import get_provider_profile
+
+        if mode := host_mandated_api_mode(self.effective_base_url):
+            return mode
+        # Profiles can share a URL but speak different protocols (e.g. CommandCode).
+        profile = get_provider_profile(self.effective_provider)
+        return profile.api_mode if profile else None
+
 
 @dataclass
 class WorkspaceConfig:

@@ -21,9 +21,16 @@ condition (discovery disabled) and asserts these tools still register.
 from agent.models_dev import PROVIDER_TO_MODELS_DEV
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 
+from .config import MemoryConfig
+
 # Set defaults before importing tools or run_agent, which cache config.yaml.
 # Enikk exposes a fixed set of tools directly, including multimodal read_image.
 DEFAULT_CONFIG["tools"]["tool_search"]["enabled"] = "off"
+# Hermes initializes the built-in store from config.yaml. Older files can omit the limits.
+DEFAULT_CONFIG["memory"].update(
+    memory_char_limit=MemoryConfig.memory_char_limit,
+    user_char_limit=MemoryConfig.user_char_limit,
+)
 # Hermes 0.21.5 registers the China endpoint but omits its models.dev catalog ID.
 PROVIDER_TO_MODELS_DEV.setdefault("alibaba-cn", "alibaba-cn")
 

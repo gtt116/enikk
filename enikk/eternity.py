@@ -304,15 +304,19 @@ class Eternity:
             })
 
         mc = self.config.model
+        memory_enabled = self.config.memory.memory_enabled
         try:
             agent = run_agent.AIAgent(
                 base_url=mc.effective_base_url or None,
                 api_key=mc.api_key or None,
                 provider=mc.effective_provider or None,
+                api_mode=mc.effective_api_mode,
                 model=model or mc.default,
                 max_tokens=mc.max_tokens,
                 platform=source,
                 enabled_toolsets=ENABLED_TOOLSETS,
+                # skip_memory alone still loads USER.md when the memory toolset is enabled.
+                disabled_toolsets=None if memory_enabled else ["memory"],
                 quiet_mode=True,
                 save_trajectories=False,
                 max_iterations=max_iterations,
@@ -346,6 +350,8 @@ class Eternity:
         # discovery finding nothing in frozen builds): the enabled toolsets
         # promised these tools, so their absence is always a bug.
         missing_tools = hermes_tools.REQUIRED_TOOLS - agent.valid_tool_names
+        if not memory_enabled:
+            missing_tools = missing_tools - {"memory"}
         if missing_tools:
             logger.warning(
                 "Session %s agent is missing expected hermes tools: %s "
@@ -361,30 +367,6 @@ class Eternity:
                 self._session_db.set_session_title(session_id, title)
             except Exception:
                 logger.warning("Failed to set session title: %s", title, exc_info=True)
-
-        # Set up memory store directly with enikk's configured char limits
-        if self.config.memory.memory_enabled:
-            from tools.memory_tool import MemoryStore, get_memory_dir
-            memory_dir = get_memory_dir()
-            logger.info(
-                "Initializing memory store: path=%s, memory_char_limit=%d, user_char_limit=%d",
-                memory_dir,
-                self.config.memory.memory_char_limit,
-                self.config.memory.user_char_limit,
-            )
-            agent._memory_store = MemoryStore(
-                memory_char_limit=self.config.memory.memory_char_limit,
-                user_char_limit=self.config.memory.user_char_limit,
-            )
-            agent._memory_store.load_from_disk()
-            logger.info(
-                "Memory store loaded: %d memory entries, %d user entries",
-                len(agent._memory_store.memory_entries),
-                len(agent._memory_store.user_entries),
-            )
-            agent._memory_enabled = True
-            agent._user_profile_enabled = True
-            agent._memory_nudge_interval = self.config.memory.nudge_interval
 
         handle.agent = agent
         thread = threading.Thread(

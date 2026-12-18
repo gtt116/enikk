@@ -190,6 +190,7 @@ all_hiddenimports = list(set(
     hiddenimports
     + webview_hiddenimports
     + uvicorn_hiddenimports
+    + collect_submodules('agent.transports')  # Hermes discovers transports via importlib.
 ))
 
 a = Analysis(

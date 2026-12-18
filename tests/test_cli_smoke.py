@@ -27,6 +27,20 @@ def test_cli_help(cli_command):
     assert json.loads(result.stdout)["ok"] is True
 
 
+def test_hermes_transports(cli_command):
+    """Hermes discovers transports dynamically, outside PyInstaller's import graph."""
+    from agent.transports import get_transport, registered_api_modes
+
+    modes = registered_api_modes()
+    assert {"anthropic_messages", "bedrock_converse", "chat_completions", "codex_responses"} <= modes
+    if os.getenv("ENIKK_CLI"):
+        from PyInstaller.archive.readers import CArchiveReader
+
+        archive = CArchiveReader(cli_command[0]).open_embedded_archive("PYZ.pyz")
+        modules = {type(get_transport(mode)).__module__ for mode in modes}
+        assert not modules.difference(archive.toc)
+
+
 def test_cli_discovers_protected_runtime(cli_command, tmp_path):
     path = tmp_path / "automation-runtime.json"
     publish(path, 1, "a" * 64, "0.17.0+1.ge8f3b2e")

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, Mock, patch
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -53,6 +54,52 @@ class TestHealth:
         assert response.json() == {"status": "ok"}
 
 
+@pytest.mark.parametrize(("provider", "url", "path"), [
+    ("commandcode-anthropic", "https://api.commandcode.ai/provider/v1", "/provider/v1/messages"),
+    ("commandcode-claude", "", "/provider/v1/messages"),
+    ("commandcode", "", "/provider/v1/chat/completions"),
+    ("commandcode-anthropic", "https://example.test/v1", "/v1/chat/completions"),
+    ("custom", "https://example.test/anthropic", "/anthropic/v1/messages"),
+    ("custom", "https://example.test/v1", "/v1/chat/completions"),
+    ("custom", "https://api.openai.com/v1", "/v1/responses"),
+])
+def test_model_connection_uses_provider_protocol(client, monkeypatch, provider, url, path):
+    http, _ = client
+    requests = []
+
+    def respond(self, request):
+        requests.append(request)
+        return httpx.Response(200, json={})
+
+    async def respond_async(self, request):
+        return respond(self, request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", respond)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond_async)
+    response = http.post("/api/model/test", json={
+        "provider": provider, "base_url": url, "api_key": "test-key", "default": "test-model",
+    })
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+    request, = requests
+    assert request.method == "POST"
+    assert request.url.path == path
+    assert json.loads(request.content)["model"] == "test-model"
+    if path.startswith("/provider/"):
+        assert request.url.host == "api.commandcode.ai"
+        assert request.headers["authorization"] == "Bearer test-key"
+        assert "x-api-key" not in request.headers
+
+
+def test_model_connection_requires_credentials_and_model(client):
+    http, _ = client
+    assert http.get("/api/model/test").status_code == 405
+    for data in ({"default": "test-model"}, {"api_key": "test-key"}):
+        result = http.post("/api/model/test", json=data).json()
+        assert result["status"] == "failed"
+        assert "required" in result["message"]
+
+
 def test_providers_list_canonical_dashscope_regions_once(client):
     from hermes_cli.auth import PROVIDER_REGISTRY
 
@@ -75,7 +122,9 @@ def test_providers_list_canonical_dashscope_regions_once(client):
         assert row["builtin"] is True
         assert row["base_url"] == f"https://{host}.aliyuncs.com/compatible-mode/v1"
     assert http.post("/api/providers").status_code == 405
-    assert "get" in http.get("/openapi.json").json()["paths"]["/api/providers"]
+    paths = http.get("/openapi.json").json()["paths"]
+    assert "get" in paths["/api/providers"]
+    assert "post" in paths["/api/model/test"]
 
 
 def test_dashboard_resolves_saved_provider_alias_without_changing_config(client):

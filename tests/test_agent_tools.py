@@ -127,6 +127,65 @@ class TestAgentToolInventory:
         assert agent.valid_tool_names == _expected_inventory()
 
 
+@pytest.fixture
+def session_agent(tmp_path, monkeypatch):
+    """Initialize a real Enikk session without starting a conversation."""
+    from enikk.config import Config, ModelConfig
+    from enikk.eternity import Eternity
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("ENIKK_HOME", str(tmp_path))
+    monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda **kw: {})
+
+    def create(provider, model, *, memory_enabled=True):
+        config = Config(model=ModelConfig(provider=provider, default=model, api_key="test-key"))
+        config.memory.memory_enabled = memory_enabled
+        config.memory.memory_char_limit = 3456
+        config.memory.user_char_limit = 2345
+        config.memory.nudge_interval = 7
+        config.save()
+        eternity = Eternity(config)
+        eternity._session_db = MagicMock(db_path=tmp_path / "state.db")
+        with patch.object(eternity, "_run_agent"):
+            session_id = eternity.create_session("test")
+            handle = eternity._sessions[session_id]
+            handle.thread.join()
+            return handle.agent
+
+    return create
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_session_memory_switch_covers_existing_user_profile(session_agent, tmp_path, enabled):
+    from agent.system_prompt import build_system_prompt
+
+    memories = tmp_path / "memories"
+    memories.mkdir()
+    (memories / "USER.md").write_text("test-profile-314", encoding="utf-8")
+    (memories / "MEMORY.md").write_text("test-memory-271", encoding="utf-8")
+    agent = session_agent("alibaba-cn", "qwen-plus", memory_enabled=enabled)
+    prompt = build_system_prompt(agent)
+    assert ("test-profile-314" in prompt) is enabled
+    assert ("test-memory-271" in prompt) is enabled
+    assert ("memory" in agent.valid_tool_names) is enabled
+    assert (agent._memory_store is not None) is enabled
+    assert agent._user_profile_enabled is enabled
+    if enabled:
+        assert agent._memory_store.memory_char_limit == 3456
+        assert agent._memory_store.user_char_limit == 2345
+        assert agent._memory_nudge_interval == 7
+
+
+@pytest.mark.parametrize(("provider", "mode"), [
+    ("commandcode-anthropic", "anthropic_messages"),
+    ("commandcode", "chat_completions"),
+])
+def test_session_uses_commandcode_profile(session_agent, provider, mode):
+    agent = session_agent(provider, "claude-sonnet-4-6")
+    assert agent.api_mode == mode
+    assert agent._get_transport() is not None
+
+
 def test_read_image_reaches_hermes_as_image_parts(agent, tmp_path, monkeypatch):
     """Exercise the registered handler and the real Hermes tool-message router."""
     from model_tools import handle_function_call
