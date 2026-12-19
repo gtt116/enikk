@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Enikk 桌面自动化",
+    "description": "通过 MCP 连接 Enikk 的本地 Windows 桌面自动化服务，新增 mcp__enikk__* 工具：列出窗口、截取并识别窗口画面（JPEG、OCR 与 YOLO 检测），以及发送鼠标和键盘输入。observe 会激活目标窗口。需先在 Windows 上启动 Enikk；若 enikk.exe 不在 Program Files\\Enikk，请设置 ENIKK_MCP_EXECUTABLE。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

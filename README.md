@@ -175,6 +175,16 @@ From source, run `python -m enikk mcp` in the project environment.
 
 Use `windows_list` to find a window, then `observe` for a JPEG and OCR/YOLO detections. [Tool reference](spec/enikk-mcp.md#tools)
 
+### Use from DeepSeek Harness
+
+This repository is also a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) bundle. Add it to the profile that runs your agent (use `desktop` in place of `web` for the desktop app):
+
+```powershell
+dsh plugin --profile web add github:gtt116/enikk
+```
+
+The bundle connects Enikk's MCP server as `enikk`, so its tools appear as `mcp__enikk__windows_list`, `mcp__enikk__observe`, and so on. Start Enikk and keep the desktop service running first. The bundle starts `enikk.exe mcp` from `%ProgramFiles%\Enikk`; set `ENIKK_MCP_EXECUTABLE` to another `enikk.exe` path before starting DSH if Enikk is installed elsewhere.
+
 ---
 
 ## 💬 Community

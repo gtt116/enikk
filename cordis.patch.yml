@@ -1,0 +1,11 @@
+- insert:
+    - id: enikk
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: enikk
+        transport: stdio
+        command: !!js "process.env.ENIKK_MCP_EXECUTABLE || (process.env.ProgramFiles || 'C:/Program Files') + '/Enikk/enikk.exe'"
+        args: ['mcp']
+        failOnStartupError: true
+        startupTimeoutMs: 30000
+        toolCallTimeoutMs: 120000
