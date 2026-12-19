@@ -1,0 +1,48 @@
+{
+  "name": "enikk",
+  "version": "0.18.0",
+  "description": "Enikk's Windows desktop automation MCP server as a DeepSeek Harness bundle.",
+  "license": "MIT",
+  "homepage": "https://github.com/gtt116/enikk#readme",
+  "bugs": {
+    "url": "https://github.com/gtt116/enikk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gtt116/enikk.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "computer-use",
+    "windows",
+    "desktop-automation"
+  ],
+  "os": [
+    "win32"
+  ],
+  "type": "module",
+  "icon": "icon.png",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.png",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
+    "docs/images/enikk-home-page.jpg",
+    "screenshots.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  }
+}

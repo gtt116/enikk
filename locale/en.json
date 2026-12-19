@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Enikk desktop automation",
+    "description": "Connects Enikk's local Windows desktop automation service through MCP. Adds mcp__enikk__* tools to list windows, observe a window with a JPEG and OCR/YOLO detections, and send mouse and keyboard input. Observation activates the target window. Start Enikk on Windows first; if enikk.exe is not in Program Files\\Enikk, set ENIKK_MCP_EXECUTABLE.",
+    "detail": "docs/DETAIL.md"
+  }
+}
