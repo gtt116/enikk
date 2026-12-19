@@ -45,6 +45,31 @@ Every change that adds or alters behavior must ship with tests. A feature PR wit
   `--service-only` skips the desktop mutex and refuses to start only when its own home already has a live automation runtime file (`ENIKK_UNAVAILABLE`, code 2), so a test service with a fresh home can run beside the desktop app. The input lock is per process, so still make sure no other automation drives the same desktop while an e2e run is in progress.
 - `ruff`, `mypy`, and `pytest` must all pass locally and in CI on Python 3.11 and 3.12.
 
+## Developer mode: isolated service-only Enikk
+
+To develop or verify an automation, HTTP, or MCP integration without touching the normal Enikk
+process or its user data, start a service-only instance with its own fresh home directory:
+
+```powershell
+$devHome = Join-Path $env:TEMP "enikk-dev-home"
+& .\.venv\Scripts\python.exe -m enikk --service-only --home-dir $devHome
+```
+
+Wait for `$devHome\automation-runtime.json`. It contains this instance-specific `port`, `token`,
+`pid`, and `protocols`; use them for HTTP calls, and read the contract at
+`http://127.0.0.1:<port>/api/automation/openapi.json` (also written to
+`$devHome\automation-openapi.json`).
+
+`--service-only` skips the desktop mutex and refuses to start only when its own home already has
+a live automation runtime file, so a fresh-home developer instance can run beside the normal
+desktop Enikk. It still shares the Windows session and desktop with the regular Enikk, while the
+input lock is per process: never let both instances inject input at the same time. Stop the
+developer instance and delete its temporary home when finished; do not treat this as a
+multi-instance production setup.
+
+When targeting the developer instance with the CLI or `mcp`, pass the same `--home-dir $devHome`
+before the subcommand.
+
 ## CLI compatibility
 
 - Use best-effort compatibility for the CLI, MCP adapter, and desktop service. Preserve existing commands, defaults, and response fields. Prefer additive changes and keep older protocol revisions usable whenever their behavior can be preserved.

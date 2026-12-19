@@ -9,7 +9,7 @@ from collections import deque
 from datetime import datetime, timezone
 from threading import Event, Lock
 from time import monotonic
-from typing import TYPE_CHECKING, Annotated, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import cv2
 import pyautogui
@@ -24,9 +24,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .automation_runtime import LEGACY_PROTOCOL, SUPPORTED_PROTOCOLS, AutomationError, require_interactive_desktop
 from .automation_schema import (
-    CaptureRequest, ClickRequest, HotkeyRequest, KeyRequest, ObservationRequest,
-    PointRequest, ScrollRequest, SwipeRequest, TextRequest, WindowFilters,
+    AutomationErrorResponse, AutomationSuccessResponse, CaptureRequest, ClickRequest, HotkeyRequest,
+    KeyRequest, ObservationRequest, PointRequest, ScrollRequest, SwipeRequest, TextRequest, WindowFilters,
 )
+from .automation_openapi import AUTOMATION_TAG
 from .cli import InvalidArgument
 from .game.input_errors import InputNotSent
 from .game.interception import InterceptionUnavailable
@@ -283,16 +284,23 @@ class EnvelopeRoute(APIRoute):
 
 
 def create_automation_router(automation: Automation, token: str, history: CallHistory | None = None) -> APIRouter:
-    router = APIRouter(route_class=EnvelopeRoute)
+    router = APIRouter(
+        route_class=EnvelopeRoute,
+        tags=[AUTOMATION_TAG],
+        responses={
+            400: {"model": AutomationErrorResponse, "description": "Invalid request or automation error."},
+            401: {"model": AutomationErrorResponse, "description": "Automation credentials were rejected."},
+        },
+    )
     authorization = f"Bearer {token}".encode("ascii")
 
     def authenticate(
         request: Request,
-        x_enikk_version: str = Header(""),
-        x_enikk_protocol: str | None = Header(None),
-        x_enikk_pid: str = Header(""),
-        x_enikk_session: str = Header(""),
-        x_enikk_timeout: str = Header("120"),
+        x_enikk_version: str = Header("", description="Legacy build-version header; use X-Enikk-Protocol instead."),
+        x_enikk_protocol: str | None = Header(None, description="Automation protocol; currently 1."),
+        x_enikk_pid: str = Header("", description="PID published in automation-runtime.json."),
+        x_enikk_session: str = Header("", description="Windows session id shared with Enikk."),
+        x_enikk_timeout: str = Header("120", description="Request timeout in seconds."),
     ) -> float:
         try:
             supplied = request.headers.get("Authorization", "").encode("latin-1")
@@ -329,44 +337,60 @@ def create_automation_router(automation: Automation, token: str, history: CallHi
             raise AutomationError("SESSION_UNAVAILABLE", "The CLI and Enikk must share a Windows session.")
         return monotonic() + timeout
 
-    @router.get("/windows")
-    def list_windows(filters: Annotated[WindowFilters, Query()],
-                     deadline: float = Depends(authenticate)) -> dict:
+    @router.get(
+        "/windows", operation_id="automation_windows_list",
+        summary="List visible windows", response_model=AutomationSuccessResponse,
+    )
+    def list_windows(
+        title: str = Query("", description="Case-insensitive title substring filter."),
+        exe: str = Query("", description="Case-insensitive exact executable-name filter."),
+        deadline: float = Depends(authenticate),
+    ) -> dict:
+        filters = WindowFilters(title=title, exe=exe)
         return {"ok": True, "result": automation.list_windows(filters)}
 
-    @router.post("/observe/capture")
+    @router.post("/observe/capture", operation_id="automation_observe_capture",
+                 summary="Capture a window screenshot", response_model=AutomationSuccessResponse)
     def capture(body: CaptureRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.observe("capture", body, deadline)}
 
-    @router.post("/observe/analyze")
+    @router.post("/observe/analyze", operation_id="automation_observe_analyze",
+                 summary="Capture and analyze a window", response_model=AutomationSuccessResponse)
     def analyze(body: ObservationRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.observe("analyze", body, deadline)}
 
-    @router.post("/action/click")
+    @router.post("/action/click", operation_id="automation_action_click",
+                 summary="Click a window point", response_model=AutomationSuccessResponse)
     def click(body: ClickRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("click", body, deadline)}
 
-    @router.post("/action/move")
+    @router.post("/action/move", operation_id="automation_action_move",
+                 summary="Move the mouse inside a window", response_model=AutomationSuccessResponse)
     def move(body: PointRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("move", body, deadline)}
 
-    @router.post("/action/scroll")
+    @router.post("/action/scroll", operation_id="automation_action_scroll",
+                 summary="Scroll at a window point", response_model=AutomationSuccessResponse)
     def scroll(body: ScrollRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("scroll", body, deadline)}
 
-    @router.post("/action/swipe")
+    @router.post("/action/swipe", operation_id="automation_action_swipe",
+                 summary="Drag inside a window", response_model=AutomationSuccessResponse)
     def swipe(body: SwipeRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("swipe", body, deadline)}
 
-    @router.post("/action/press-key")
+    @router.post("/action/press-key", operation_id="automation_action_press_key",
+                 summary="Press a key in a window", response_model=AutomationSuccessResponse)
     def press_key(body: KeyRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("press-key", body, deadline)}
 
-    @router.post("/action/hotkey")
+    @router.post("/action/hotkey", operation_id="automation_action_hotkey",
+                 summary="Press a key combination in a window", response_model=AutomationSuccessResponse)
     def hotkey(body: HotkeyRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("hotkey", body, deadline)}
 
-    @router.post("/action/type-text")
+    @router.post("/action/type-text", operation_id="automation_action_type_text",
+                 summary="Paste text into a window", response_model=AutomationSuccessResponse)
     def type_text(body: TextRequest, deadline: float = Depends(authenticate)) -> dict:
         return {"ok": True, "result": automation.action("type-text", body, deadline)}
 

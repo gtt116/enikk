@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Callable
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from .automation import Automation, CallHistory, create_automation_router
+from .automation_openapi import build_automation_openapi
 from .config import ModelConfig, enikk_home
 from . import telemetry
 from .cron import create_job as cron_create, list_jobs as cron_list, get_job as cron_get
@@ -107,6 +108,14 @@ def create_app(
         history = CallHistory()
         app.include_router(create_automation_router(automation, automation_token, history), prefix="/api")
         app.include_router(create_service_ui_router(automation, history, eternity.config.language), prefix="/api/service")
+
+        @app.get("/api/automation/openapi.json", include_in_schema=False)
+        def automation_openapi_spec(request: Request) -> dict:
+            return build_automation_openapi(
+                app,
+                server_url=str(request.base_url).rstrip("/"),
+                runtime_path=enikk_home() / "automation-runtime.json",
+            )
 
     static_dir = Path(__file__).parent / "static"
     if static_dir.is_dir():
@@ -603,7 +612,8 @@ def create_app(
 
     # ── Window picker ──────────────────────────────────────────────
 
-    @app.get("/api/windows")
+    # The authenticated automation router owns this path whenever automation is on.
+    @app.get("/api/windows", include_in_schema=automation is None)
     def list_windows():
         """Enumerate all visible windows."""
         ctrl = eternity.controller

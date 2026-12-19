@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)]()
 
 - [Agent mode](#agent-mode) runs tasks with Enikk’s built-in agent.
-- [Service mode](#service-mode) exposes desktop tools to external agents and scripts through CLI and MCP.
+- [Service mode](#service-mode) exposes desktop tools to external agents and scripts through the HTTP API, CLI, and optional MCP adapter.
 
 <p align="center">
   <img src="docs/images/enikk-home-page.jpg" alt="Enikk home screen with built-in agent and desktop service modes" width="1200" />
@@ -120,15 +120,24 @@ Keep Enikk running so an external agent or script can find and capture windows, 
 
 In the desktop app, choose **Open dashboard** on the **Desktop service** card or click **API** in the bottom status bar. The **Use Enikk as a Skill** tab links to the setup guide and lets you copy the CLI command or MCP configuration. **Recent calls** shows the last 100 automation calls since startup. **Window preview** lets you inspect a window.
 
-### Run the service only
+The CLI and optional MCP adapter work across Enikk builds that share an automation protocol. If an older CLI asks you to restart Enikk solely because the builds differ, use an updated CLI and run `windows list` again. You can leave the desktop service running.
 
-The desktop launcher starts the service alongside the dashboard. To start the service without opening a desktop window, run `.\enikk.exe --service-only` from the installation folder. From source, run `python -m enikk --service-only`.
+### Use Enikk from Code mode (HTTP API)
 
-Open the local URL printed at startup to use the same service dashboard in your browser.
+Code-mode agents can call Enikk's local HTTP automation API directly instead of going through
+the MCP adapter. While Enikk is running, read `automation-runtime.json` in the Enikk home
+directory for its `port`, `token`, `pid`, and `protocols`. Then fetch the filtered OpenAPI 3.1
+document from `/api/automation/openapi.json`, or read the atomic `automation-openapi.json`
+snapshot written beside the runtime file.
 
-If you set `--home-dir <path>` on the service, pass the same option before the CLI subcommand or `mcp`.
+```ts
+const runtime = JSON.parse(readFileSync(runtimePath, "utf8"));
+const spec = await (await fetch(`http://127.0.0.1:${runtime.port}/api/automation/openapi.json`)).json();
+```
 
-The CLI and MCP adapter work across Enikk builds that share an automation protocol. If an older CLI asks you to restart Enikk solely because the builds differ, use an updated CLI and run `windows list` again. You can leave the desktop service running.
+The document contains only the authentication, observation, and action operations and describes
+the required request headers in `x-enikk-authentication`. The token is a secret; do not print it
+or put it in prompts.
 
 <a name="set-up-the-enikk-cli-skill-for-an-external-agent"></a>
 
@@ -156,9 +165,11 @@ If the skill is missing from the agent, start a new session after extracting it.
 
 When upgrading from an earlier release, replace the installed `enikk-cli` skill with `enikk` and update any saved CLI or MCP executable paths to `enikk.exe`.
 
-### Connect a local MCP host
+<a name="connect-a-local-mcp-host"></a>
 
-For hosts that use `mcpServers`, add this entry and adjust the executable path.
+### Optional: connect a local MCP host
+
+For existing hosts that use `mcpServers`, the MCP adapter remains available as a compatibility layer. Add this entry and adjust the executable path.
 
 ```json
 {
@@ -174,6 +185,8 @@ For hosts that use `mcpServers`, add this entry and adjust the executable path.
 From source, run `python -m enikk mcp` in the project environment.
 
 Use `windows_list` to find a window, then `observe` for a JPEG and OCR/YOLO detections. [Tool reference](spec/enikk-mcp.md#tools)
+
+For new integrations, prefer the HTTP API above.
 
 ---
 

@@ -1,7 +1,7 @@
 """Request models for Enikk desktop automation."""
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -90,3 +90,18 @@ class TextRequest(_Request):
         if not value or "\x00" in value:
             raise ValueError("Text must be nonempty and contain no NUL.")
         return value
+
+
+class AutomationErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class AutomationErrorResponse(BaseModel):
+    ok: Literal[False] = False
+    error: AutomationErrorDetail
+
+
+class AutomationSuccessResponse(BaseModel):
+    ok: Literal[True] = True
+    result: dict[str, Any]

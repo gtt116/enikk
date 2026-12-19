@@ -438,6 +438,7 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
             import secrets
 
             from .automation import Automation
+            from .automation_openapi import AUTOMATION_SPEC_FILENAME, write_automation_openapi
             from .automation_runtime import publish
             from .eternity import Eternity
             from .mem_track import mem_tag
@@ -505,6 +506,15 @@ def _desktop_main(home_dir: str | None, start_minimized: bool, *, service_only: 
             with runtime_lock:
                 if shutting_down:
                     return
+                try:
+                    write_automation_openapi(
+                        runtime_path.with_name(AUTOMATION_SPEC_FILENAME),
+                        app,
+                        server_url=f"http://{server_host}:{actual_port}",
+                        runtime_path=runtime_path,
+                    )
+                except Exception:
+                    logger.warning("Could not write automation OpenAPI spec", exc_info=True)
                 publish(runtime_path, actual_port, token, __version__)
             logger.info("API server started on http://%s:%s/", server_host, actual_port)
             mem_tag("after server start")
